@@ -1333,6 +1333,9 @@
       var BORO_CHARGE_DURATION = 1.0;
       var BORO_BREATH_DURATION = 3.0;
       var BORO_BEAM_LENGTH = ARENA_RADIUS * 2.4;
+      var BORO_BEAM_NEAR_RADIUS = 1.9;
+      var BORO_BEAM_FAR_RADIUS = 5.6;
+      var BORO_TRACK_TURN_RATE = 0.65;
       var BORO_MOUTH_OFFSET = 1.35;
       var BORO_HIT_DAMAGE = 200;
       var MAX_WAVES = 5;
@@ -7775,10 +7778,10 @@
                 breathGroup.add(mesh);
                 return mesh;
               }
-              var outerFire = makeFireLayer(1.45, 4.3, 0xff1800, 0.84, 24);
-              var flameShell = makeFireLayer(1.05, 3.25, 0xff6500, 0.9, 20);
-              var innerFire = makeFireLayer(0.48, 1.9, 0xffd43b, 0.94, 16);
-              var coreGlow = makeFireLayer(0.16, 0.72, 0xffffff, 0.98, 12);
+              var outerFire = makeFireLayer(BORO_BEAM_NEAR_RADIUS, BORO_BEAM_FAR_RADIUS, 0xff1800, 0.84, 24);
+              var flameShell = makeFireLayer(1.35, 4.0, 0xff6500, 0.9, 20);
+              var innerFire = makeFireLayer(0.62, 2.4, 0xffd43b, 0.94, 16);
+              var coreGlow = makeFireLayer(0.2, 0.9, 0xffffff, 0.98, 12);
               var muzzleFlare = new THREE.Mesh(
                 new THREE.SphereGeometry(1.25, 16, 12),
                 new THREE.MeshBasicMaterial({
@@ -7820,6 +7823,16 @@
             e.boroChargeMesh = null;
           }
           if (isBoroBreathing) {
+            var currentBeamYaw = Math.atan2(e.boroBreathDirX, e.boroBreathDirZ);
+            var targetBeamYaw = Math.atan2(p.x - e.x, p.z - e.z);
+            var beamYawDelta = targetBeamYaw - currentBeamYaw;
+            while (beamYawDelta > Math.PI) beamYawDelta -= Math.PI * 2;
+            while (beamYawDelta < -Math.PI) beamYawDelta += Math.PI * 2;
+            var maxBeamTurn = BORO_TRACK_TURN_RATE * dt;
+            beamYawDelta = Math.max(-maxBeamTurn, Math.min(maxBeamTurn, beamYawDelta));
+            var trackedBeamYaw = currentBeamYaw + beamYawDelta;
+            e.boroBreathDirX = Math.sin(trackedBeamYaw);
+            e.boroBreathDirZ = Math.cos(trackedBeamYaw);
             var beamDx = e.boroBreathDirX;
             var beamDz = e.boroBreathDirZ;
             var mouthX = e.x + beamDx * BORO_MOUTH_OFFSET;
@@ -7827,7 +7840,8 @@
             var playerAlong = (p.x - mouthX) * beamDx + (p.z - mouthZ) * beamDz;
             var playerAcross = Math.abs((p.x - mouthX) * beamDz - (p.z - mouthZ) * beamDx);
             var beamProgress = Math.max(0, Math.min(1, playerAlong / BORO_BEAM_LENGTH));
-            var beamHalfWidth = 1.45 + beamProgress * (4.3 - 1.45);
+            var beamHalfWidth = BORO_BEAM_NEAR_RADIUS +
+              beamProgress * (BORO_BEAM_FAR_RADIUS - BORO_BEAM_NEAR_RADIUS);
             if (
               !e.boroBreathHit &&
               playerAlong >= 0 &&
@@ -8902,8 +8916,8 @@
           var boroMouthY = cy + (boroBeamEnemy.z + boroDirZ * BORO_MOUTH_OFFSET - p.z) * scale;
           var boroLengthPx = BORO_BEAM_LENGTH * scale;
           var boroAngle = Math.atan2(boroDirZ, boroDirX);
-          var boroNearWidth = Math.max(3, 1.45 * scale);
-          var boroFarWidth = Math.max(8, 4.3 * scale);
+          var boroNearWidth = Math.max(3, BORO_BEAM_NEAR_RADIUS * scale);
+          var boroFarWidth = Math.max(8, BORO_BEAM_FAR_RADIUS * scale);
 
           ctx2d.save();
           ctx2d.translate(boroMouthX, boroMouthY);
