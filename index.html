@@ -2722,15 +2722,7 @@
         return new THREE.ShaderMaterial({
           uniforms: { uTime: { value: 0 } },
           vertexShader: [
-            "varying vec3 vSmokePosition;",
-            "void main() {",
-            "  vSmokePosition = position;",
-            "  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);",
-            "}"
-          ].join("\n"),
-          fragmentShader: [
             "uniform float uTime;",
-            "varying vec3 vSmokePosition;",
             "float hash(vec3 p) {",
             "  return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);",
             "}",
@@ -2746,15 +2738,21 @@
             "}",
             "void main() {",
             "  vec3 drift = vec3(uTime * 0.16, uTime * 0.34, -uTime * 0.12);",
-            "  float cloud = noise(vSmokePosition * 3.2 + drift) * 0.68;",
-            "  cloud += noise(vSmokePosition * 6.4 - drift * 1.7) * 0.32;",
-            "  float density = smoothstep(0.36, 0.61, cloud);",
-            "  gl_FragColor = vec4(vec3(0.0), density);",
+            "  float broadSmoke = noise(position * 2.7 + drift);",
+            "  float fineSmoke = noise(position * 5.4 - drift * 1.7);",
+            "  float displacement = (broadSmoke * 0.68 + fineSmoke * 0.32 - 0.5) * 0.8;",
+            "  vec3 smokyPosition = position + normal * displacement;",
+            "  gl_Position = projectionMatrix * modelViewMatrix * vec4(smokyPosition, 1.0);",
             "}"
           ].join("\n"),
-          transparent: true,
-          depthWrite: false,
-          side: THREE.DoubleSide
+          fragmentShader: [
+            "void main() {",
+            "  gl_FragColor = vec4(vec3(0.0), 1.0);",
+            "}"
+          ].join("\n"),
+          transparent: false,
+          depthWrite: true,
+          side: THREE.FrontSide
         });
       }
 
@@ -9275,6 +9273,9 @@
       function drawDarkEndSmokeBall(ctx, x, y, radius, rotation) {
         var puffCount = 38;
         ctx.fillStyle = "#000000";
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
         for (var puffIndex = 0; puffIndex < puffCount; puffIndex++) {
           var radial = Math.sqrt((puffIndex + 0.5) / puffCount) * 0.84;
           var angle = puffIndex * 2.399 + rotation * (0.45 + radial);
