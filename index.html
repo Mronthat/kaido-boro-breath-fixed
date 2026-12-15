@@ -2969,7 +2969,7 @@
         root.add(leftArm);
 
         var kurouzuVortex = new THREE.Group();
-        kurouzuVortex.position.set(0.82, 2.38, 1.35);
+        kurouzuVortex.position.copy(rightHand.position);
         var kurouzuSmokeOuterMat = new THREE.MeshBasicMaterial({
           color: 0x000000,
           transparent: true,
@@ -3201,7 +3201,7 @@
           });
         }
         kurouzuVortex.visible = false;
-        root.add(kurouzuVortex);
+        rightArm.add(kurouzuVortex);
 
         var leftLeg = new THREE.Group();
         leftLeg.position.set(-0.34, 1.02, 0);
@@ -5146,19 +5146,19 @@
           return;
         }
         p.kurouzuDamageAccum += dt;
-        if (p.kurouzuDamageAccum < 0.5) return;
-        p.kurouzuDamageAccum -= 0.5;
+        if (p.kurouzuDamageAccum < 1.0) return;
+        p.kurouzuDamageAccum -= 1.0;
 
         var hitCount = 0;
         for (var i = state.enemies.length - 1; i >= 0; i--) {
           var enemy = state.enemies[i];
           if (!isEnemyInKurouzuCone(enemy, p)) continue;
 
-          enemy.hp -= 4;
+          enemy.hp -= 20;
           enemy.hitFlash = 0.14;
-          enemy.stunTimer = Math.max(enemy.stunTimer || 0, 0.55);
+          enemy.stunTimer = Math.max(enemy.stunTimer || 0, 1.05);
           hitCount++;
-          spawnEffect(enemy.x, 0.28, enemy.z, 0x15121a, enemy.radius * 1.8, 0.24);
+          spawnEffect(enemy.x, 0.28, enemy.z, 0x15121a, enemy.radius * 2.2, 0.32);
           if (enemy.hp <= 0) {
             SoundFX.ko();
             state.kills++;
@@ -8499,7 +8499,6 @@
             );
             nr.quakeOrb.visible = !darkModeActive;
             nr.kurouzuVortex.visible = kurouzuActive;
-            nr.kurouzuVortex.rotation.z = state.clockTime * 0.8;
             nr.kurouzuVortex.scale.setScalar(0.96 + Math.sin(state.clockTime * 6) * 0.04);
             nr.blackHoleEffect.visible = blackHoleActive;
             nr.root.rotation.x = blackHoleActive ? 0.42 : 0;
@@ -8621,14 +8620,30 @@
             }
             for (var smokeIndex = 0; smokeIndex < nr.darkSmoke.children.length; smokeIndex++) {
               var smokePuff = nr.darkSmoke.children[smokeIndex];
-              var smokePhase = (state.clockTime * 0.52 + smokeIndex / nr.darkSmoke.children.length) % 1;
+              var smokePhase = (
+                state.clockTime * 0.52 +
+                smokeIndex / nr.darkSmoke.children.length +
+                Math.sin(state.clockTime * 2.7 + smokeIndex * 1.9) * 0.035 +
+                1
+              ) % 1;
+              var smokeX =
+                Math.sin(state.clockTime * (3.1 + smokeIndex * 0.17) + smokeIndex * 4.3) +
+                Math.sin(state.clockTime * (6.7 + smokeIndex * 0.21) + smokeIndex * 2.7) * 0.55;
+              var smokeZ =
+                Math.cos(state.clockTime * (2.8 + smokeIndex * 0.13) + smokeIndex * 3.1) +
+                Math.sin(state.clockTime * (5.9 + smokeIndex * 0.19) + smokeIndex * 1.4) * 0.55;
               smokePuff.position.set(
-                Math.sin(state.clockTime * 2.4 + smokeIndex) * 0.19,
-                smokePhase * 0.92,
-                Math.cos(state.clockTime * 2.1 + smokeIndex) * 0.16
+                smokeX * 0.22,
+                smokePhase * 0.92 + Math.sin(state.clockTime * 4.1 + smokeIndex * 2.2) * 0.08,
+                smokeZ * 0.2
               );
-              smokePuff.scale.set(0.65 + smokePhase, 0.8 + smokePhase * 1.4, 0.65 + smokePhase);
-              smokePuff.material.opacity = 0.5 * (1 - smokePhase);
+              var smokeTurbulence = 1 + Math.sin(state.clockTime * 7.3 + smokeIndex * 2.6) * 0.18;
+              smokePuff.scale.set(
+                (0.65 + smokePhase) * smokeTurbulence,
+                (0.8 + smokePhase * 1.4) * smokeTurbulence,
+                (0.65 + smokePhase) * (2 - smokeTurbulence)
+              );
+              smokePuff.material.opacity = 0.5 * (1 - smokePhase) * (0.8 + Math.sin(state.clockTime * 5.2 + smokeIndex) * 0.2);
             }
             nr.leftLeg.rotation.x = stride;
             nr.rightLeg.rotation.x = -stride;
@@ -8656,6 +8671,11 @@
             nr.rightArm.rotation.z = kurouzuActive
               ? 0.06 + Math.sin(state.clockTime * 8) * 0.025
               : 0;
+            nr.kurouzuVortex.rotation.set(
+              -nr.rightArm.rotation.x,
+              0,
+              state.clockTime * 0.8 - nr.rightArm.rotation.z
+            );
             nr.leftArm.position.set(
               quakePunchActive ? -0.64 : -0.82,
               blackHoleActive ? 2.05 : 2.58,
