@@ -1339,6 +1339,7 @@
       var BORO_MOUTH_OFFSET = 1.35;
       var BORO_HIT_DAMAGE = 150;
       var MAX_WAVES = 5;
+      var PASSIVE_HEAL_PER_SECOND = 10 / 5.5;
       var DASH_DURATION = 0.20;
       var DASH_SPEED_LAW = 40;
       var DASH_SPEED_OTHER = 46;
@@ -7003,6 +7004,7 @@
         }
 
         var p = state.player;
+        p.hp = Math.min(p.maxHp, p.hp + PASSIVE_HEAL_PER_SECOND * dt);
         if (isPlayerBoroStunned()) {
           p.vx = 0;
           p.vy = 0;
