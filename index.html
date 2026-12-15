@@ -1437,6 +1437,8 @@
           blackHoleFade: 0,
           blackHoleDamageAccum: 0,
           blackHoleRadius: 15,
+          darkEndCharging: false,
+          darkEndChargeTime: 0,
           tactStage: "idle",
           tactElapsed: 0,
           tactMinDuration: 2.0,
@@ -1520,7 +1522,8 @@
         craters: [],
         tactRocks: [],
         lightningBolts: [],
-        blackHoleDeaths: []
+        blackHoleDeaths: [],
+        darkEndProjectiles: []
       };
 
       var state3D = {
@@ -1632,14 +1635,18 @@
           dom.lblDash.textContent = "Dash";
           dom.lblS1.textContent = p.nightwakeQMode === "Dark" ? "Kurouzu" : "Quake Punch";
           dom.lblS2.textContent = p.nightwakeQMode === "Dark" ? "Black Hole" : "Not Added";
-          dom.lblS3.textContent = "Not Added";
+          dom.lblS3.textContent = p.darkEndCharging
+            ? "Dark End " + Math.min(4, p.darkEndChargeTime).toFixed(1) + "s"
+            : "Dark End";
           dom.lblQ.textContent = p.nightwakeQMode;
           dom.lblAw.textContent = "No Awakening";
 
           dom.tLblM1.textContent = "STRIKE";
           dom.tLbl1.textContent = p.nightwakeQMode === "Dark" ? "KUROUZU" : "QUAKE PUNCH";
           dom.tLbl2.textContent = p.nightwakeQMode === "Dark" ? "BLACK HOLE" : "—";
-          dom.tLbl3.textContent = "—";
+          dom.tLbl3.textContent = p.darkEndCharging
+            ? "DARK END " + Math.min(4, p.darkEndChargeTime).toFixed(1) + "s"
+            : "DARK END";
           dom.tLblQ.textContent = p.nightwakeQMode;
           dom.tLblAw.textContent = "—";
         } else {
@@ -2866,6 +2873,43 @@
         var rightHand = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.36, 0.4), rightHandMat);
         rightHand.position.y = -1.36;
         rightArm.add(rightHand);
+        var darkEndOrb = new THREE.Group();
+        darkEndOrb.position.copy(rightHand.position);
+        darkEndOrb.position.y -= 0.72;
+        darkEndOrb.visible = false;
+        var darkEndCore = new THREE.Mesh(
+          new THREE.SphereGeometry(0.88, 18, 14),
+          new THREE.MeshBasicMaterial({ color: 0x000000 })
+        );
+        var darkEndShell = new THREE.Mesh(
+          new THREE.SphereGeometry(1.12, 16, 12),
+          new THREE.MeshBasicMaterial({
+            color: 0x08070b,
+            transparent: true,
+            opacity: 0.72,
+            depthWrite: false
+          })
+        );
+        darkEndOrb.add(darkEndShell, darkEndCore);
+        var darkEndSmokePuffs = [];
+        for (var darkEndPuffIndex = 0; darkEndPuffIndex < 10; darkEndPuffIndex++) {
+          var darkEndPuff = new THREE.Mesh(
+            new THREE.SphereGeometry(0.32 + (darkEndPuffIndex % 3) * 0.06, 7, 5),
+            new THREE.MeshBasicMaterial({
+              color: 0x050507,
+              transparent: true,
+              opacity: 0.68,
+              depthWrite: false
+            })
+          );
+          darkEndPuff.userData.phase = darkEndPuffIndex * 2.399;
+          darkEndOrb.add(darkEndPuff);
+          darkEndSmokePuffs.push(darkEndPuff);
+        }
+        darkEndOrb.userData.core = darkEndCore;
+        darkEndOrb.userData.shell = darkEndShell;
+        darkEndOrb.userData.smokePuffs = darkEndSmokePuffs;
+        rightArm.add(darkEndOrb);
         var darkSmoke = new THREE.Group();
         darkSmoke.position.y = rightHand.position.y;
         rightArm.add(darkSmoke);
@@ -3247,6 +3291,7 @@
           cape: cape,
           rightArm: rightArm,
           rightHand: rightHand,
+          darkEndOrb: darkEndOrb,
           darkSmoke: darkSmoke,
           darkFireGroup: darkFireGroup,
           leftArm: leftArm,
@@ -5249,6 +5294,124 @@
         }
       }
 
+      function launchDarkEnd() {
+        var p = state.player;
+        var dir = getAimDirection();
+        var targetX = Math.max(-ARENA_RADIUS + 3, Math.min(ARENA_RADIUS - 3, p.x + dir.x * 10));
+        var targetZ = Math.max(-ARENA_RADIUS + 3, Math.min(ARENA_RADIUS - 3, p.z + dir.z * 10));
+        var projectileMesh = null;
+        if (state.threeReady && state3D.scene) {
+          projectileMesh = new THREE.Group();
+          var darkEndBall = new THREE.Mesh(
+            new THREE.SphereGeometry(1.8, 18, 14),
+            new THREE.MeshBasicMaterial({ color: 0x000000 })
+          );
+          var darkEndShell = new THREE.Mesh(
+            new THREE.SphereGeometry(2.05, 16, 12),
+            new THREE.MeshBasicMaterial({
+              color: 0x08070b,
+              transparent: true,
+              opacity: 0.8,
+              depthWrite: false
+            })
+          );
+          projectileMesh.add(darkEndShell, darkEndBall);
+          for (var puffIndex = 0; puffIndex < 8; puffIndex++) {
+            var puff = new THREE.Mesh(
+              new THREE.SphereGeometry(0.58, 7, 5),
+              new THREE.MeshBasicMaterial({
+                color: 0x030304,
+                transparent: true,
+                opacity: 0.76,
+                depthWrite: false
+              })
+            );
+            puff.userData.phase = puffIndex * 2.399;
+            projectileMesh.add(puff);
+          }
+          projectileMesh.position.set(p.x + dir.x * 1.5, 3.8, p.z + dir.z * 1.5);
+          state3D.scene.add(projectileMesh);
+        }
+        state.darkEndProjectiles.push({
+          x: p.x + dir.x * 1.5,
+          z: p.z + dir.z * 1.5,
+          startY: 3.8,
+          targetX: targetX,
+          targetZ: targetZ,
+          age: 0,
+          duration: 0.72,
+          mesh: projectileMesh
+        });
+        p.darkEndCharging = false;
+        p.darkEndChargeTime = 0;
+        p.attackAnimTimer = 0.32;
+        p.cd.s3 = 5;
+        syncSkillLabels();
+        SoundFX.tactSlam();
+        showBanner("DARK END!", 1.1);
+      }
+
+      function updateDarkEnd(dt) {
+        var p = state.player;
+        if (!p.darkEndCharging) return;
+        p.darkEndChargeTime = Math.min(4, p.darkEndChargeTime + dt);
+        p.attackAnimTimer = Math.max(p.attackAnimTimer, 0.08);
+        syncSkillLabels();
+        if (p.darkEndChargeTime >= 4) launchDarkEnd();
+      }
+
+      function updateDarkEndProjectiles(dt) {
+        for (var i = state.darkEndProjectiles.length - 1; i >= 0; i--) {
+          var projectile = state.darkEndProjectiles[i];
+          projectile.age += dt;
+          var progress = Math.min(1, projectile.age / projectile.duration);
+          var easedProgress = progress * progress * (3 - 2 * progress);
+          var x = projectile.x + (projectile.targetX - projectile.x) * easedProgress;
+          var z = projectile.z + (projectile.targetZ - projectile.z) * easedProgress;
+          var y = projectile.startY * (1 - easedProgress) + Math.sin(progress * Math.PI) * 2.4;
+          if (projectile.mesh) {
+            projectile.mesh.position.set(x, y, z);
+            projectile.mesh.rotation.y += dt * 4.5;
+            projectile.mesh.scale.setScalar(0.72 + Math.sin(progress * Math.PI) * 0.28);
+            for (var puffIndex = 2; puffIndex < projectile.mesh.children.length; puffIndex++) {
+              var puff = projectile.mesh.children[puffIndex];
+              var angle = state.clockTime * 2.8 + puff.userData.phase;
+              puff.position.set(Math.cos(angle) * 1.85, Math.sin(angle * 1.3) * 0.65, Math.sin(angle) * 1.85);
+            }
+          }
+          if (progress >= 1) {
+            if (projectile.mesh && state3D.scene) {
+              state3D.scene.remove(projectile.mesh);
+              projectile.mesh.traverse(function (child) {
+                if (!child.isMesh) return;
+                if (child.geometry) child.geometry.dispose();
+                if (child.material) child.material.dispose();
+              });
+            }
+            spawnEffect(projectile.targetX, 0.2, projectile.targetZ, 0x000000, 11, 0.68);
+            spawnEffect(projectile.targetX, 0.32, projectile.targetZ, 0x111114, 7, 0.46);
+            damageEnemiesInRadius(projectile.targetX, projectile.targetZ, 10, 180, 22, 10);
+            state.screenShake = Math.min(0.9, state.screenShake + 0.5);
+            state.darkEndProjectiles.splice(i, 1);
+          }
+        }
+      }
+
+      function clearDarkEndProjectiles() {
+        for (var i = 0; i < state.darkEndProjectiles.length; i++) {
+          var projectile = state.darkEndProjectiles[i];
+          if (!projectile.mesh) continue;
+          if (state3D.scene) state3D.scene.remove(projectile.mesh);
+          projectile.mesh.traverse(function (child) {
+            if (child.isMesh) {
+              if (child.geometry) child.geometry.dispose();
+              if (child.material) child.material.dispose();
+            }
+          });
+        }
+        state.darkEndProjectiles = [];
+      }
+
       function updateBlackHoleFade(dt) {
         var p = state.player;
         var target = p.char === "nightwake" && p.nightwakeQMode === "Dark" && p.blackHoleHeld ? 1 : 0;
@@ -5340,7 +5503,7 @@
 
       function performM1() {
         var p = state.player;
-        if (p.cd.m1 > 0 || !state.inMatch || state.paused || state.ended || isPlayerBoroStunned()) return;
+        if (p.cd.m1 > 0 || !state.inMatch || state.paused || state.ended || p.darkEndCharging || isPlayerBoroStunned()) return;
         if (p.char === "nightwake" && p.quakePunchTimer > 0) return;
         p.cd.m1 = p.awakened ? 0.22 : 0.3;
         p.attackAnimTimer = 0.24;
@@ -5442,7 +5605,7 @@
 
       function performSkill1() {
         var p = state.player;
-        if (p.cd.s1 > 0 || !state.inMatch || state.paused || state.ended || isPlayerBoroStunned()) return;
+        if (p.cd.s1 > 0 || !state.inMatch || state.paused || state.ended || p.darkEndCharging || isPlayerBoroStunned()) return;
         if (p.char === "nightwake") {
           if (p.nightwakeQMode === "Quake") {
             if (p.energy < 20) {
@@ -5588,6 +5751,28 @@
         var p = state.player;
         if (isPlayerBoroStunned()) return true;
         if (!state.inMatch || state.paused || state.ended) return false;
+        if (p.char === "nightwake" && which === 3) {
+          if (p.nightwakeQMode !== "Dark") {
+            showBanner("SWITCH TO DARK FOR DARK END", 1.0);
+            return true;
+          }
+          if (p.cd.s3 > 0 || p.darkEndCharging || p.blackHoleHeld || p.kurouzuHeld || p.kurouzuTimer > 0 || p.quakePunchTimer > 0) return true;
+          if (p.energy < 40) {
+            showBanner("NEED 40 ENERGY", 0.9);
+            return true;
+          }
+          p.energy -= 40;
+          p.darkEndCharging = true;
+          p.darkEndChargeTime = 0;
+          p.attackAnimTimer = 4;
+          p.vx = 0;
+          p.vy = 0;
+          p.vz = 0;
+          SoundFX.tactSlam();
+          syncSkillLabels();
+          showBanner("DARK END — HOLD TO FORM THE DARK BALL", 1.2);
+          return true;
+        }
         if (p.char === "nightwake" && which === 2) {
           if (p.nightwakeQMode !== "Dark") {
             showBanner("SWITCH TO DARK FOR BLACK HOLE", 1.0);
@@ -5634,6 +5819,15 @@
 
       function releaseLuffyHeldSkill(which) {
         var p = state.player;
+        if (p.char === "nightwake" && which === 3 && p.darkEndCharging) {
+          p.darkEndCharging = false;
+          p.darkEndChargeTime = 0;
+          p.attackAnimTimer = 0;
+          p.energy = Math.min(p.maxEnergy, p.energy + 40);
+          syncSkillLabels();
+          showBanner("DARK END — CHARGE CANCELLED", 0.9);
+          return true;
+        }
         if (p.char === "nightwake" && which === 2 && p.blackHoleHeld) {
           p.blackHoleHeld = false;
           p.blackHoleTimer = 0;
@@ -5662,7 +5856,7 @@
 
       function performSkill2() {
         var p = state.player;
-        if (p.cd.s2 > 0 || !state.inMatch || state.paused || state.ended || isPlayerBoroStunned()) return;
+        if (p.cd.s2 > 0 || !state.inMatch || state.paused || state.ended || p.darkEndCharging || isPlayerBoroStunned()) return;
         if (p.char === "nightwake") {
           if (p.nightwakeQMode !== "Dark") {
             showBanner("SWITCH TO DARK FOR BLACK HOLE", 1.0);
@@ -5804,7 +5998,7 @@
 
       function performSkill3() {
         var p = state.player;
-        if (p.cd.s3 > 0 || !state.inMatch || state.paused || state.ended || isPlayerBoroStunned()) return;
+        if (p.cd.s3 > 0 || !state.inMatch || state.paused || state.ended || p.darkEndCharging || isPlayerBoroStunned()) return;
         if (p.char === "nightwake") {
           showBanner("SPECIAL MOVES NOT ADDED YET", 0.9);
           return;
@@ -5994,7 +6188,7 @@
         var p = state.player;
         if (!state.inMatch || state.paused || state.ended || isPlayerBoroStunned()) return;
         if (p.char === "nightwake") {
-          if (p.quakePunchTimer > 0) return;
+          if (p.quakePunchTimer > 0 || p.darkEndCharging) return;
           p.nightwakeQMode = p.nightwakeQMode === "Dark" ? "Quake" : "Dark";
           if (p.nightwakeQMode !== "Dark" && p.kurouzuTimer > 0) {
             releaseKurouzu();
@@ -6285,7 +6479,7 @@
         var p = state.player;
         if (p.cd.dash > 0 || !state.inMatch || state.paused || state.ended ||
             p.gammaKnifeTimer > 0 || isPlayerBoroStunned() ||
-            (p.char === "nightwake" && (p.blackHoleHeld || p.quakePunchTimer > 0))) return;
+            (p.char === "nightwake" && (p.blackHoleHeld || p.darkEndCharging || p.quakePunchTimer > 0))) return;
         p.cd.dash = 0.85;
         p.invulnTimer = Math.max(p.invulnTimer, 0.32);
         p.dashTimer = 0;
@@ -6322,7 +6516,7 @@
       function performJump() {
         var p = state.player;
         if (!state.inMatch || state.paused || state.ended || isPlayerBoroStunned() ||
-            (p.char === "nightwake" && (p.blackHoleHeld || p.quakePunchTimer > 0))) return;
+            (p.char === "nightwake" && (p.blackHoleHeld || p.darkEndCharging || p.quakePunchTimer > 0))) return;
         var maxJumps = p.char === "luffy" && p.awakened ? 3 : 2;
         if (p.grounded || p.jumpsUsed < maxJumps) {
           var isDoubleJump = !p.grounded && p.jumpsUsed >= 1;
@@ -6422,6 +6616,8 @@
         p.dashSpeed = 0;
         p.boroStunnedBy = null;
         p.boroBurnDamageAccum = 0;
+        p.darkEndCharging = false;
+        p.darkEndChargeTime = 0;
         p.roomActive = false;
         p.roomTimer = 0;
         p.roomExitTimer = 0;
@@ -6467,6 +6663,7 @@
         clearTactRocks();
         clearCraters();
         clearBlackHoleDeaths();
+        clearDarkEndProjectiles();
         for (var lbI = 0; lbI < state.lightningBolts.length; lbI++) {
           var oldLb = state.lightningBolts[lbI];
           if (oldLb.mesh && state3D.scene) state3D.scene.remove(oldLb.mesh);
@@ -7048,6 +7245,7 @@
 
         var p = state.player;
         p.hp = Math.min(p.maxHp, p.hp + PASSIVE_HEAL_PER_SECOND * dt);
+        updateDarkEndProjectiles(dt);
         if (isPlayerBoroStunned()) {
           p.vx = 0;
           p.vy = 0;
@@ -7075,6 +7273,7 @@
         if (p.cd.dash > 0) p.cd.dash = Math.max(0, p.cd.dash - dt);
         updateKurouzu(dt);
         updateBlackHole(dt);
+        updateDarkEnd(dt);
         updateQuakePunch(dt);
         updateQuakeWaves(dt);
 
@@ -7608,7 +7807,7 @@
           p.dashTimer = 0;
           p.x += p.vx * dt;
           p.z += p.vz * dt;
-        } else if (p.char === "nightwake" && (p.blackHoleHeld || p.quakePunchTimer > 0)) {
+        } else if (p.char === "nightwake" && (p.blackHoleHeld || p.darkEndCharging || p.quakePunchTimer > 0)) {
           p.vx = 0;
           if (p.quakePunchTimer > 0) p.vy = 0;
           p.vz = 0;
@@ -8626,6 +8825,22 @@
               ? Math.pow(Math.max(0, (Math.sin(state.clockTime * 47) - 0.8) / 0.2), 5)
               : 0;
             nr.rightHand.material.color.setHex(darkModeActive ? 0x030305 : 0xc98e6b);
+            nr.darkEndOrb.visible = p.darkEndCharging;
+            if (p.darkEndCharging) {
+              var darkEndProgress = Math.min(1, p.darkEndChargeTime / 4);
+              var darkEndPulse = 1 + Math.sin(state.clockTime * 10) * 0.06;
+              nr.darkEndOrb.scale.setScalar((0.3 + darkEndProgress * 0.9) * darkEndPulse);
+              nr.darkEndOrb.rotation.y = state.clockTime * 1.8;
+              nr.darkEndOrb.userData.smokePuffs.forEach(function (puff, puffIndex) {
+                var puffAngle = state.clockTime * (2.1 + puffIndex * 0.08) + puff.userData.phase;
+                var puffRadius = 1.15 + Math.sin(state.clockTime * 3 + puff.userData.phase) * 0.18;
+                puff.position.set(
+                  Math.cos(puffAngle) * puffRadius,
+                  Math.sin(puffAngle * 1.4) * 0.62,
+                  Math.sin(puffAngle) * puffRadius
+                );
+              });
+            }
             nr.darkSmoke.visible = darkModeActive;
             nr.darkFireGroup.visible = darkModeActive;
             nr.darkFireGroup.rotation.y = state.clockTime * 2.4;
@@ -8798,12 +9013,14 @@
             // dark-power right hand out of the punch so the orb stays attached
             // to the striking hand throughout the wind-up and impact.
             nr.rightArm.position.set(0.82, blackHoleActive ? 1.48 : 2.58, 0);
-            nr.rightArm.rotation.x = kurouzuActive
+            nr.rightArm.rotation.x = p.darkEndCharging
+              ? 0
+              : kurouzuActive
               ? -2.2
               : blackHoleActive ? 0.12 : p.attackAnimTimer > 0 && !quakePunchActive ? -1.4 : -stride * 0.45;
-            nr.rightArm.rotation.z = kurouzuActive
-              ? 0.06 + Math.sin(state.clockTime * 8) * 0.025
-              : 0;
+            nr.rightArm.rotation.z = p.darkEndCharging
+              ? 2.45
+              : kurouzuActive ? 0.06 + Math.sin(state.clockTime * 8) * 0.025 : 0;
             nr.kurouzuVortex.rotation.set(
               -nr.rightArm.rotation.x,
               0,
@@ -9363,6 +9580,58 @@
             ctx2d.stroke();
           }
           ctx2d.globalAlpha = 1;
+        }
+
+        if (p.char === "nightwake" && p.darkEndCharging) {
+          var darkEndDir = getAimDirection();
+          var darkEndChargeX = cx + darkEndDir.x * 2.2 * scale;
+          var darkEndChargeY = cy + darkEndDir.z * 2.2 * scale - 2.4 * scale;
+          var darkEndChargeProgress = Math.min(1, p.darkEndChargeTime / 4);
+          var darkEndChargeRadius = Math.max(4, scale * (0.65 + darkEndChargeProgress * 1.5));
+          ctx2d.fillStyle = "rgba(0, 0, 0, 0.96)";
+          ctx2d.beginPath();
+          ctx2d.arc(darkEndChargeX, darkEndChargeY, darkEndChargeRadius, 0, Math.PI * 2);
+          ctx2d.fill();
+          for (var darkEndPuffIndex = 0; darkEndPuffIndex < 9; darkEndPuffIndex++) {
+            var darkEndPuffAngle = state.clockTime * 2.2 + darkEndPuffIndex * 2.399;
+            var darkEndPuffRadius = darkEndChargeRadius * (1.1 + (darkEndPuffIndex % 3) * 0.16);
+            ctx2d.fillStyle = "rgba(0, 0, 0, 0.72)";
+            ctx2d.beginPath();
+            ctx2d.arc(
+              darkEndChargeX + Math.cos(darkEndPuffAngle) * darkEndPuffRadius,
+              darkEndChargeY + Math.sin(darkEndPuffAngle) * darkEndPuffRadius,
+              Math.max(2, darkEndChargeRadius * 0.28),
+              0,
+              Math.PI * 2
+            );
+            ctx2d.fill();
+          }
+        }
+
+        for (var darkEndProjectileIndex = 0; darkEndProjectileIndex < state.darkEndProjectiles.length; darkEndProjectileIndex++) {
+          var darkEndProjectile = state.darkEndProjectiles[darkEndProjectileIndex];
+          var darkEndProjectileProgress = Math.min(1, darkEndProjectile.age / darkEndProjectile.duration);
+          var darkEndProjectileEase = darkEndProjectileProgress * darkEndProjectileProgress *
+            (3 - 2 * darkEndProjectileProgress);
+          var darkEndProjectileX = darkEndProjectile.x +
+            (darkEndProjectile.targetX - darkEndProjectile.x) * darkEndProjectileEase;
+          var darkEndProjectileZ = darkEndProjectile.z +
+            (darkEndProjectile.targetZ - darkEndProjectile.z) * darkEndProjectileEase;
+          var darkEndProjectileScreenX = cx + (darkEndProjectileX - p.x) * scale;
+          var darkEndProjectileScreenY = cy + (darkEndProjectileZ - p.z) * scale -
+            (darkEndProjectile.startY * (1 - darkEndProjectileEase) +
+              Math.sin(darkEndProjectileProgress * Math.PI) * 2.4) * scale;
+          var darkEndProjectileRadius = Math.max(4, scale * 1.8);
+          ctx2d.fillStyle = "rgba(0, 0, 0, 0.98)";
+          ctx2d.beginPath();
+          ctx2d.arc(
+            darkEndProjectileScreenX,
+            darkEndProjectileScreenY,
+            darkEndProjectileRadius,
+            0,
+            Math.PI * 2
+          );
+          ctx2d.fill();
         }
 
         for (var bhI = 0; bhI < state.blackHoleDeaths.length; bhI++) {
