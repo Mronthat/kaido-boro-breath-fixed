@@ -5522,11 +5522,13 @@
             showBanner("ROOM EXPANDED", 1.3);
           }
         } else {
-          if (p.energy < 20) {
-            showBanner("NEED 20 ENERGY", 0.9);
+          var isBajrang = p.char === "luffy" && p.awakened;
+          var moveEnergyCost = isBajrang ? 60 : 20;
+          if (p.energy < moveEnergyCost) {
+            showBanner("NEED " + moveEnergyCost + " ENERGY", 0.9);
             return;
           }
-          p.energy -= 20;
+          p.energy -= moveEnergyCost;
           p.cd.s1 = p.awakened ? 3.2 : 2.8;
           p.elephantDuration = 0.62;
           p.attackAnimTimer = p.elephantDuration;
@@ -5539,7 +5541,6 @@
           p.elephantOriginZ = p.z;
           p.elephantHitSet = {};
           p.elephantImpactDone = false;
-          var isBajrang = p.char === "luffy" && p.awakened;
           if (isBajrang) {
             state.hitstopTimer = 0.22;
             state.screenShake = Math.max(state.screenShake, 0.85);
@@ -5999,12 +6000,19 @@
                 return;
               }
               p.energy -= 22;
-              p.radioKnifeTargets = state.enemies
+              var radioKnifeRoomTargets = state.enemies
                 .filter(function (enemy) {
                   return Math.hypot(enemy.x - p.roomX, enemy.z - p.roomZ) <= p.roomRadius + enemy.radius;
                 })
-                .sort(function (a, b) { return Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z); })
-                .slice(0, 6);
+                .sort(function (a, b) { return Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z); });
+              p.radioKnifeTargets = radioKnifeRoomTargets.slice(0, 6);
+              var activeKaidoIndex = radioKnifeRoomTargets.findIndex(function (enemy) {
+                return enemy.isBoss && (enemy.boroChargeTimer > 0 || enemy.boroBreathTimer > 0);
+              });
+              if (activeKaidoIndex >= 6) {
+                p.radioKnifeTargets[5] = radioKnifeRoomTargets[activeKaidoIndex];
+              }
+              var kaidoBreathInterrupted = false;
               p.radioKnifeActive = true;
               p.radioKnifeDuration = 7.0;
               p.radioKnifeTimer = 7.0;
@@ -6015,6 +6023,12 @@
               showBanner("RADIO KNIFE — 7s LEVITATE (IN ROOM)", 1.15);
               spawnPurpleRadioKnifeLightning(p.x, 0.4, p.z, 8.5);
               p.radioKnifeTargets.forEach(function (enemy) {
+                if (enemy.isBoss && (enemy.boroChargeTimer > 0 || enemy.boroBreathTimer > 0)) {
+                  enemy.boroChargeTimer = 0;
+                  enemy.boroBreathTimer = 0;
+                  enemy.boroBreathHit = false;
+                  kaidoBreathInterrupted = true;
+                }
                 enemy.radioKnifeLifted = true;
                 spawnEffect(enemy.x, 0.12, enemy.z, 0x21002f, 3.8, 0.62);
                 spawnEffect(enemy.x, 0.22, enemy.z, 0x8b32d6, 2.5, 0.48);
@@ -6023,6 +6037,9 @@
                 enemy.vx = 0; enemy.vz = 0;
                 if (enemy.mesh) enemy.mesh.position.set(enemy.x, 7.2, enemy.z);
               });
+              if (kaidoBreathInterrupted) {
+                showBanner("RADIO KNIFE — KAIDO'S BREATH CANCELLED", 1.4);
+              }
             } else {
               p.radioKnifeActive = false;
               p.radioKnifeTimer = 0;
