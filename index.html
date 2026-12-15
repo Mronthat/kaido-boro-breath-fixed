@@ -1335,9 +1335,10 @@
       var BORO_BEAM_LENGTH = ARENA_RADIUS * 2.4;
       var BORO_BEAM_NEAR_RADIUS = 1.9;
       var BORO_BEAM_FAR_RADIUS = 5.6;
-      var BORO_TRACK_TURN_RATE = 0.26;
+      var BORO_TRACK_TURN_RATE = 0.32;
       var BORO_MOUTH_OFFSET = 1.35;
       var BORO_HIT_DAMAGE = 150;
+      var BORO_STUN_TICK_DAMAGE = 100;
       var MAX_WAVES = 5;
       var PASSIVE_HEAL_PER_SECOND = 10 / 5.5;
       var DASH_DURATION = 0.16;
@@ -7032,7 +7033,7 @@
           p.boroBurnDamageAccum += dt;
           while (p.boroBurnDamageAccum >= 1.0) {
             p.boroBurnDamageAccum -= 1.0;
-            p.hp = Math.max(0, p.hp - BORO_HIT_DAMAGE);
+            p.hp = Math.max(0, p.hp - BORO_STUN_TICK_DAMAGE);
             SoundFX.hit();
             state.screenShake = Math.min(0.9, state.screenShake + 0.22);
           }
@@ -7734,6 +7735,16 @@
           var dirX = dx / dist;
           var dirZ = dz / dist;
 
+          var bossStunConnected = !!(
+            e.isBoss &&
+            (e.stunTimer > 0 ||
+              e.counterShockStunTimer > 0 ||
+              e.radioKnifeLifted ||
+              e.quakeOpeningHeld ||
+              e.quakeWaveHeld ||
+              e.gatlingLocked ||
+              e.kingsWillStaticTimer > 0)
+          );
           if (e.isBoss) { e.stunTimer = 0; e.gatlingLocked = false; }
           var isKurouzuPulled =
             p.char === "nightwake" &&
@@ -7742,6 +7753,11 @@
             !e.radioKnifeLifted &&
             isEnemyInKurouzuCone(e, p);
           if (isKurouzuPulled) e.stunTimer = Math.max(e.stunTimer || 0, 0.15);
+          if (e.isBoss && e.boroBreathTimer > 0 && (bossStunConnected || isKurouzuPulled)) {
+            e.boroBreathTimer = 0;
+            e.boroBreathHit = false;
+            showBanner("KAIDO — BORO BREATH INTERRUPTED!", 1.1);
+          }
           var isStunned =
             !!e.radioKnifeLifted ||
             !!e.quakeOpeningHeld ||
@@ -7931,6 +7947,42 @@
               var flameShell = makeFireLayer(1.35, 4.0, 0xff6500, 0.9, 20);
               var innerFire = makeFireLayer(0.62, 2.4, 0xffd43b, 0.94, 16);
               var coreGlow = makeFireLayer(0.2, 0.9, 0xffffff, 0.98, 12);
+              var lightningGroup = new THREE.Group();
+              for (var lightningIndex = 0; lightningIndex < 5; lightningIndex++) {
+                var lightningPoints = [];
+                var lightningPhase = (lightningIndex / 5) * Math.PI * 2;
+                for (var lightningStep = 0; lightningStep <= 18; lightningStep++) {
+                  var lightningProgress = lightningStep / 18;
+                  var lightningAngle =
+                    lightningPhase +
+                    lightningStep * 1.17 +
+                    Math.sin(lightningStep * 2.3 + lightningIndex) * 0.42;
+                  var lightningRadius =
+                    BORO_BEAM_NEAR_RADIUS * 0.82 +
+                    (BORO_BEAM_FAR_RADIUS - BORO_BEAM_NEAR_RADIUS) * lightningProgress * 0.78;
+                  lightningPoints.push(
+                    new THREE.Vector3(
+                      Math.cos(lightningAngle) * lightningRadius,
+                      Math.sin(lightningAngle) * lightningRadius,
+                      BORO_BEAM_LENGTH * 0.5 - lightningProgress * BORO_BEAM_LENGTH
+                    )
+                  );
+                }
+                var lightningCurve = new THREE.CatmullRomCurve3(lightningPoints);
+                var lightningMesh = new THREE.Mesh(
+                  new THREE.TubeGeometry(lightningCurve, 72, lightningIndex % 2 === 0 ? 0.09 : 0.06, 5, false),
+                  new THREE.MeshBasicMaterial({
+                    color: lightningIndex % 2 === 0 ? 0xb44aff : 0xe2a3ff,
+                    transparent: true,
+                    opacity: 0.92,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                  })
+                );
+                lightningMesh.renderOrder = 26;
+                lightningGroup.add(lightningMesh);
+              }
+              breathGroup.add(lightningGroup);
               var muzzleFlare = new THREE.Mesh(
                 new THREE.SphereGeometry(1.25, 16, 12),
                 new THREE.MeshBasicMaterial({
@@ -7948,6 +8000,7 @@
               breathGroup.userData.breathInner = innerFire;
               breathGroup.userData.breathCore = coreGlow;
               breathGroup.userData.breathFlare = muzzleFlare;
+              breathGroup.userData.breathLightning = lightningGroup;
               state3D.scene.add(breathGroup);
               e.boroBreathMesh = breathGroup;
               e.boroBreathMesh.visible = false;
@@ -8031,6 +8084,11 @@
               e.boroBreathMesh.userData.breathShell.material.opacity = 0.86 + firePulse * 0.04;
               e.boroBreathMesh.userData.breathInner.material.opacity = 0.92 + firePulse * 0.03;
               e.boroBreathMesh.userData.breathCore.material.opacity = 0.96 + firePulse * 0.02;
+              e.boroBreathMesh.userData.breathLightning.rotation.z = state.clockTime * 1.8;
+              e.boroBreathMesh.userData.breathLightning.children.forEach(function (lightningMesh, lightningIndex) {
+                lightningMesh.material.opacity =
+                  0.68 + Math.sin(state.clockTime * 15 + lightningIndex * 1.8) * 0.28;
+              });
               var fireScale = 1 + firePulse * 0.025;
               e.boroBreathMesh.scale.set(1, fireScale, fireScale);
               e.boroBreathMesh.visible = true;
@@ -9158,6 +9216,28 @@
               [1, "rgba(255, 234, 160, 0.02)"]
             ]
           );
+          ctx2d.globalAlpha = 0.92;
+          ctx2d.lineWidth = Math.max(1.5, scale * 0.24);
+          for (var boroLightningIndex = 0; boroLightningIndex < 5; boroLightningIndex++) {
+            var boroLightningOffset = (boroLightningIndex - 2) * 0.27;
+            ctx2d.strokeStyle = boroLightningIndex % 2 === 0
+              ? "rgba(180, 74, 255, 0.95)"
+              : "rgba(226, 163, 255, 0.9)";
+            ctx2d.beginPath();
+            for (var boroLightningStep = 0; boroLightningStep <= 24; boroLightningStep++) {
+              var boroLightningProgress = boroLightningStep / 24;
+              var boroLightningWidth =
+                boroNearWidth + (boroFarWidth - boroNearWidth) * boroLightningProgress;
+              var boroLightningX = boroLightningProgress * boroLengthPx;
+              var boroLightningY =
+                Math.sin(boroLightningStep * 1.9 + state.clockTime * 8 + boroLightningIndex * 1.7) *
+                  boroLightningWidth * 0.72 +
+                boroLightningOffset * boroLightningWidth;
+              if (boroLightningStep === 0) ctx2d.moveTo(boroLightningX, boroLightningY);
+              else ctx2d.lineTo(boroLightningX, boroLightningY);
+            }
+            ctx2d.stroke();
+          }
           ctx2d.restore();
         }
 
