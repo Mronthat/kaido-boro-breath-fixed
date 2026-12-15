@@ -3820,8 +3820,7 @@
 
               var kanaboGroup = new THREE.Group();
               kanaboGroup.position.set(0, -1.48 * kaidoScale, 0.32 * kaidoScale);
-              kanaboGroup.rotation.z = -0.08;
-              kanaboGroup.rotation.x = 0.18;
+              kanaboGroup.rotation.set(Math.PI / 2, 0, 0);
               var clubShaft = new THREE.Mesh(
                 new THREE.BoxGeometry(0.24 * kaidoScale, 1.3 * kaidoScale, 0.24 * kaidoScale),
                 kaidoKanaboMat
@@ -8163,7 +8162,7 @@
                 kaidoRig.rightLeg.rotation.x = -kaidoLegSwing;
                 kaidoRig.leftArm.rotation.x = -0.08 - kaidoLegSwing * 0.28;
                 kaidoRig.rightArm.rotation.x = -0.08 + kaidoLegSwing * 0.08;
-                kaidoRig.kanabo.rotation.z = -0.08 + Math.sin(kaidoWalkPhase) * 0.025 * kaidoWalkBlend;
+                kaidoRig.kanabo.rotation.z = Math.sin(kaidoWalkPhase) * 0.025 * kaidoWalkBlend;
                 hop = Math.abs(Math.sin(kaidoWalkPhase * 2)) * 0.07 * kaidoWalkBlend;
               } else {
                 hop = Math.abs(Math.sin(state.clockTime * 7 + eI)) * (e.isBoss ? 0.35 : 0.18);
