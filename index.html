@@ -2756,7 +2756,7 @@
         });
       }
 
-      function createDarkEndWrapBand(radius, width, segments, phase) {
+      function createDarkEndWrapBand(radius, width, segments, phase, orientation) {
         var geometry = new THREE.BufferGeometry();
         var positions = new Float32Array((segments + 1) * 2 * 3);
         var indices = [];
@@ -2767,7 +2767,7 @@
             Math.sin(polar) * Math.cos(azimuth),
             Math.cos(polar),
             Math.sin(polar) * Math.sin(azimuth)
-          );
+          ).applyEuler(orientation);
         }
         for (var segment = 0; segment <= segments; segment++) {
           var t = segment / segments;
@@ -2973,8 +2973,22 @@
         );
         darkEndOrb.add(darkEndCore);
         var darkEndWrapBands = [];
+        var darkEndBandOrientations = [
+          new THREE.Euler(0, 0, 0),
+          new THREE.Euler(Math.PI / 2, 0, 0),
+          new THREE.Euler(0, 0, Math.PI / 2),
+          new THREE.Euler(Math.PI / 2, Math.PI / 4, 0),
+          new THREE.Euler(0, Math.PI / 3, Math.PI / 2),
+          new THREE.Euler(Math.PI / 3, Math.PI / 3, Math.PI / 3)
+        ];
         for (var wrapBandIndex = 0; wrapBandIndex < 6; wrapBandIndex++) {
-          var wrapBand = createDarkEndWrapBand(2.82, 0.42, 96, wrapBandIndex * Math.PI / 3);
+          var wrapBand = createDarkEndWrapBand(
+            2.82,
+            0.42,
+            96,
+            wrapBandIndex * Math.PI / 3,
+            darkEndBandOrientations[wrapBandIndex]
+          );
           darkEndOrb.add(wrapBand);
           darkEndWrapBands.push(wrapBand);
         }
@@ -3423,6 +3437,7 @@
           rightArm: rightArm,
           rightHand: rightHand,
           darkEndOrb: darkEndOrb,
+          darkEndWrapBandOrientations: darkEndBandOrientations,
           darkEndChargeSmoke: darkEndChargeSmoke,
           darkSmoke: darkSmoke,
           darkFireGroup: darkFireGroup,
@@ -5444,7 +5459,8 @@
               5.08,
               0.62,
               96,
-              projectileBandIndex * Math.PI / 3
+              projectileBandIndex * Math.PI / 3,
+              state3D.nightwakeRig.darkEndWrapBandOrientations[projectileBandIndex]
             );
             projectileBand.geometry.setDrawRange(
               0,
@@ -8992,13 +9008,15 @@
               nr.darkEndOrb.position.y = 11.1 + Math.sin(state.clockTime * 3.2) * 0.12;
               nr.darkEndOrb.scale.setScalar(1);
               nr.darkEndOrb.rotation.y = p.darkEndChargeTime * (0.45 + darkEndProgress * 2.2);
-              nr.darkEndOrb.userData.core.visible = darkEndProgress >= 0.98;
+              var wrapFormation = Math.min(1, darkEndProgress / 0.76);
+              nr.darkEndOrb.userData.core.visible = darkEndProgress >= 0.76;
               nr.darkEndOrb.userData.core.material.uniforms.uTime.value = state.clockTime;
               nr.darkEndOrb.userData.wrapBands.forEach(function (band, bandIndex) {
-                var bandStart = bandIndex * 0.035;
+                var bandStart = bandIndex * 0.11;
+                var bandDuration = 0.19;
                 var bandProgress = Math.max(0, Math.min(
                   1,
-                  (darkEndProgress - bandStart) / (1 - bandStart)
+                  (darkEndProgress - bandStart) / bandDuration
                 ));
                 var visibleSegments = Math.floor(bandProgress * band.userData.segmentCount);
                 band.geometry.setDrawRange(0, visibleSegments * 6);
@@ -9009,14 +9027,14 @@
                   puff.userData.phase;
                 var polarAngle = 0.48 + (puffIndex % 5) * 0.3;
                 var puffRadius = (2.58 + Math.sin(state.clockTime * 3 + puff.userData.phase) * 0.26) *
-                  darkEndProgress;
+                  wrapFormation;
                 puff.position.set(
                   Math.cos(puffAngle) * Math.sin(polarAngle) * puffRadius,
                   Math.cos(polarAngle) * puffRadius + Math.sin(state.clockTime * 3.4 + puff.userData.phase) * 0.12,
                   Math.sin(puffAngle) * Math.sin(polarAngle) * puffRadius
                 );
                 puff.scale.setScalar(
-                  darkEndProgress * (0.84 + Math.sin(state.clockTime * 5 + puff.userData.phase) * 0.18)
+                  wrapFormation * (0.84 + Math.sin(state.clockTime * 5 + puff.userData.phase) * 0.18)
                 );
               });
             }
@@ -9364,8 +9382,8 @@
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
         for (var bandIndex = 0; bandIndex < 6; bandIndex++) {
-          var bandStart = bandIndex * 0.035;
-          var bandProgress = Math.max(0, Math.min(1, (formation - bandStart) / (1 - bandStart)));
+          var bandStart = bandIndex * 0.11;
+          var bandProgress = Math.max(0, Math.min(1, (formation - bandStart) / 0.19));
           if (bandProgress <= 0) continue;
           var bandSegments = Math.max(1, Math.floor(72 * bandProgress));
           ctx.lineWidth = Math.max(1, radius * 0.11 * bandProgress);
@@ -9832,6 +9850,7 @@
           var darkEndChargeX = cx + darkEndDir.x * 2.2 * scale;
           var darkEndChargeY = cy - 11.1 * scale;
           var darkEndChargeProgress = Math.min(1, p.darkEndChargeTime / 4);
+          var darkEndWrapFormation = Math.min(1, darkEndChargeProgress / 0.76);
           var darkEndChargeRadius = Math.max(1.5, scale * 6.3);
           var darkEndHandX = cx + darkEndDir.x * 1.4 * scale;
           var darkEndHandY = cy - 1.5 * scale;
@@ -9858,20 +9877,20 @@
             darkEndChargeY,
             darkEndChargeRadius,
             p.darkEndChargeTime * (0.25 + darkEndChargeProgress * 2.4),
-            darkEndChargeProgress
+            darkEndWrapFormation
           );
           for (var darkEndPuffIndex = 0; darkEndPuffIndex < 18; darkEndPuffIndex++) {
             var darkEndPuffAngle =
               p.darkEndChargeTime * (0.25 + darkEndChargeProgress * 2.4) +
               darkEndPuffIndex * 2.399;
-            var darkEndPuffRadius = darkEndChargeRadius * darkEndChargeProgress *
+            var darkEndPuffRadius = darkEndChargeRadius * darkEndWrapFormation *
               (0.92 + (darkEndPuffIndex % 4) * 0.1);
             ctx2d.fillStyle = "#000000";
             ctx2d.beginPath();
             ctx2d.arc(
               darkEndChargeX + Math.cos(darkEndPuffAngle) * darkEndPuffRadius,
               darkEndChargeY + Math.sin(darkEndPuffAngle) * darkEndPuffRadius,
-              Math.max(0.5, darkEndChargeRadius * darkEndChargeProgress *
+              Math.max(0.5, darkEndChargeRadius * darkEndWrapFormation *
                 (0.18 + (darkEndPuffIndex % 3) * 0.035)),
               0,
               Math.PI * 2
