@@ -1331,15 +1331,15 @@
 
       var ARENA_RADIUS = 38;
       var BORO_CHARGE_DURATION = 1.0;
-      var BORO_BREATH_DURATION = 3.0;
+      var BORO_BREATH_DURATION = 5.0;
       var BORO_BEAM_LENGTH = ARENA_RADIUS * 2.4;
       var BORO_BEAM_NEAR_RADIUS = 1.9;
       var BORO_BEAM_FAR_RADIUS = 5.6;
-      var BORO_TRACK_TURN_RATE = 0.65;
+      var BORO_TRACK_TURN_RATE = 0.85;
       var BORO_MOUTH_OFFSET = 1.35;
-      var BORO_HIT_DAMAGE = 200;
+      var BORO_HIT_DAMAGE = 150;
       var MAX_WAVES = 5;
-      var DASH_DURATION = 0.24;
+      var DASH_DURATION = 0.20;
       var DASH_SPEED_LAW = 40;
       var DASH_SPEED_OTHER = 46;
       var desiredCamVec = null;
@@ -1382,6 +1382,8 @@
           dashDirX: 0,
           dashDirZ: 1,
           dashSpeed: 0,
+          boroStunnedBy: null,
+          boroBurnDamageAccum: 0,
           yaw: Math.PI,
           grounded: true,
           jumpsUsed: 0,
@@ -4681,20 +4683,30 @@
         var crater = new THREE.Group();
         var darkMaterial = new THREE.MeshBasicMaterial({ color: 0x171b22, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false });
         var rimMaterial = new THREE.MeshBasicMaterial({ color: 0x9bdcff, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-        // Compact circular crater centered on Blackbeard's feet.
-        var bowl = new THREE.Mesh(new THREE.CircleGeometry(0.82, 32), darkMaterial);
+        // Broad circular crater centered on Blackbeard's feet.
+        var bowl = new THREE.Mesh(new THREE.CircleGeometry(1.55, 40), darkMaterial);
         bowl.rotation.x = -Math.PI / 2;
         bowl.position.y = 0.045;
         bowl.scale.set(1.12, 0.92, 1);
-        var rim = new THREE.Mesh(new THREE.RingGeometry(0.78, 1.02, 40), rimMaterial);
+        var rim = new THREE.Mesh(new THREE.RingGeometry(1.42, 1.78, 48), rimMaterial);
         rim.rotation.x = -Math.PI / 2;
         rim.position.y = 0.065;
         crater.add(bowl, rim);
-        for (var shardIndex = 0; shardIndex < 8; shardIndex++) {
-          var angle = shardIndex / 8 * Math.PI * 2;
-          var shard = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.10, 0.16), darkMaterial);
-          shard.position.set(Math.cos(angle) * 0.88, 0.075, Math.sin(angle) * 0.72);
-          shard.rotation.y = -angle;
+        var groundRockMaterial = new THREE.MeshStandardMaterial({
+          color: 0x4c4154,
+          roughness: 0.95,
+          flatShading: true
+        });
+        for (var shardIndex = 0; shardIndex < 14; shardIndex++) {
+          var angle = shardIndex / 14 * Math.PI * 2;
+          var shard = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(0.22 + (shardIndex % 3) * 0.06, 0),
+            groundRockMaterial
+          );
+          var edgeRadius = 1.68 + (shardIndex % 2) * 0.12;
+          shard.position.set(Math.cos(angle) * edgeRadius, 0.12, Math.sin(angle) * edgeRadius);
+          shard.scale.set(1.2, 0.58, 0.95);
+          shard.rotation.set(angle * 0.5, angle, -0.18 + (shardIndex % 3) * 0.16);
           crater.add(shard);
         }
         crater.position.set(x, 0, z);
@@ -5291,9 +5303,17 @@
         p.cd.s1 = 4;
       }
 
+      function isPlayerBoroStunned() {
+        return !!(
+          state.player.boroStunnedBy &&
+          state.enemies.indexOf(state.player.boroStunnedBy) >= 0 &&
+          state.player.boroStunnedBy.boroBreathTimer > 0
+        );
+      }
+
       function performM1() {
         var p = state.player;
-        if (p.cd.m1 > 0 || !state.inMatch || state.paused || state.ended) return;
+        if (p.cd.m1 > 0 || !state.inMatch || state.paused || state.ended || isPlayerBoroStunned()) return;
         if (p.char === "nightwake" && p.quakePunchTimer > 0) return;
         p.cd.m1 = p.awakened ? 0.22 : 0.3;
         p.attackAnimTimer = 0.24;
@@ -5395,7 +5415,7 @@
 
       function performSkill1() {
         var p = state.player;
-        if (p.cd.s1 > 0 || !state.inMatch || state.paused || state.ended) return;
+        if (p.cd.s1 > 0 || !state.inMatch || state.paused || state.ended || isPlayerBoroStunned()) return;
         if (p.char === "nightwake") {
           if (p.nightwakeQMode === "Quake") {
             if (p.energy < 20) {
@@ -5538,6 +5558,7 @@
 
       function beginLuffyHeldSkill(which) {
         var p = state.player;
+        if (isPlayerBoroStunned()) return true;
         if (!state.inMatch || state.paused || state.ended) return false;
         if (p.char === "nightwake" && which === 2) {
           if (p.nightwakeQMode !== "Dark") {
@@ -5613,7 +5634,7 @@
 
       function performSkill2() {
         var p = state.player;
-        if (p.cd.s2 > 0 || !state.inMatch || state.paused || state.ended) return;
+        if (p.cd.s2 > 0 || !state.inMatch || state.paused || state.ended || isPlayerBoroStunned()) return;
         if (p.char === "nightwake") {
           if (p.nightwakeQMode !== "Dark") {
             showBanner("SWITCH TO DARK FOR BLACK HOLE", 1.0);
@@ -5755,7 +5776,7 @@
 
       function performSkill3() {
         var p = state.player;
-        if (p.cd.s3 > 0 || !state.inMatch || state.paused || state.ended) return;
+        if (p.cd.s3 > 0 || !state.inMatch || state.paused || state.ended || isPlayerBoroStunned()) return;
         if (p.char === "nightwake") {
           showBanner("SPECIAL MOVES NOT ADDED YET", 0.9);
           return;
@@ -5943,7 +5964,7 @@
 
       function performTactOrGear2() {
         var p = state.player;
-        if (!state.inMatch || state.paused || state.ended) return;
+        if (!state.inMatch || state.paused || state.ended || isPlayerBoroStunned()) return;
         if (p.char === "nightwake") {
           if (p.quakePunchTimer > 0) return;
           p.nightwakeQMode = p.nightwakeQMode === "Dark" ? "Quake" : "Dark";
@@ -6219,7 +6240,7 @@
       function performDash() {
         var p = state.player;
         if (p.cd.dash > 0 || !state.inMatch || state.paused || state.ended ||
-            p.gammaKnifeTimer > 0 ||
+            p.gammaKnifeTimer > 0 || isPlayerBoroStunned() ||
             (p.char === "nightwake" && (p.blackHoleHeld || p.quakePunchTimer > 0))) return;
         p.cd.dash = 0.85;
         p.invulnTimer = Math.max(p.invulnTimer, 0.32);
@@ -6256,7 +6277,7 @@
 
       function performJump() {
         var p = state.player;
-        if (!state.inMatch || state.paused || state.ended ||
+        if (!state.inMatch || state.paused || state.ended || isPlayerBoroStunned() ||
             (p.char === "nightwake" && (p.blackHoleHeld || p.quakePunchTimer > 0))) return;
         var maxJumps = p.char === "luffy" && p.awakened ? 3 : 2;
         if (p.grounded || p.jumpsUsed < maxJumps) {
@@ -6285,7 +6306,7 @@
 
       function performAwaken() {
         var p = state.player;
-        if (!state.inMatch || state.paused || state.ended) return;
+        if (!state.inMatch || state.paused || state.ended || isPlayerBoroStunned()) return;
         if (p.char === "nightwake") {
           showBanner("NO AWAKENING YET", 0.9);
           return;
@@ -6355,6 +6376,8 @@
         p.invulnTimer = 0.5;
         p.dashTimer = 0;
         p.dashSpeed = 0;
+        p.boroStunnedBy = null;
+        p.boroBurnDamageAccum = 0;
         p.roomActive = false;
         p.roomTimer = 0;
         p.roomExitTimer = 0;
@@ -6941,8 +6964,15 @@
           if (cr.mesh) {
             cr.mesh.scale.setScalar(0.85 + fadeRatio * 0.15);
             cr.mesh.traverse(function (child) {
+              if (child.isMesh && child.userData.isFlyingRock) {
+                child.userData.velocity.y -= 24 * dt;
+                child.position.addScaledVector(child.userData.velocity, dt);
+                child.rotation.x += child.userData.spin.x * dt;
+                child.rotation.y += child.userData.spin.y * dt;
+                child.rotation.z += child.userData.spin.z * dt;
+              }
               if (child.isMesh && child.material && child.material.transparent) {
-                child.material.opacity = fadeRatio * 0.92;
+                child.material.opacity = fadeRatio * (child.userData.isFlyingRock ? 1 : 0.92);
               }
             });
           }
@@ -6973,6 +7003,23 @@
         }
 
         var p = state.player;
+        if (isPlayerBoroStunned()) {
+          p.vx = 0;
+          p.vy = 0;
+          p.vz = 0;
+          p.dashTimer = 0;
+          state.input.holdCharge = false;
+          p.boroBurnDamageAccum += dt;
+          while (p.boroBurnDamageAccum >= 0.5) {
+            p.boroBurnDamageAccum -= 0.5;
+            p.hp = Math.max(0, p.hp - BORO_HIT_DAMAGE);
+            SoundFX.hit();
+            state.screenShake = Math.min(0.9, state.screenShake + 0.22);
+          }
+        } else {
+          p.boroStunnedBy = null;
+          p.boroBurnDamageAccum = 0;
+        }
         dom.speedlines.classList.toggle("active", p.awakened || p.cd.dash > 0.6);
 
         if (p.cd.m1 > 0) p.cd.m1 = Math.max(0, p.cd.m1 - dt);
@@ -7061,7 +7108,7 @@
             var apexZ = Math.max(-ARENA_RADIUS + 2, Math.min(ARENA_RADIUS - 2, p.z + p.elephantDirZ * p.elephantDist));
             var isBajrangImpact = p.char === "luffy" && p.awakened;
             var isRedRocImpact = !!p.redRocActive;
-            var endRad = isRedRocImpact ? 18.5 : isBajrangImpact ? 19.5 : p.awakened ? 8.2 : 6.4;
+            var endRad = isRedRocImpact ? 18.5 : isBajrangImpact ? 23.0 : p.awakened ? 8.2 : 6.4;
             SoundFX.tactSlam();
             if (isRedRocImpact) {
               state.hitstopTimer = Math.max(state.hitstopTimer, 0.34);
@@ -7112,13 +7159,13 @@
               }
             } else if (isBajrangImpact) {
               state.hitstopTimer = 0.28;
-              state.screenShake = 1.0;
-              spawnEffect(apexX, 0.35, apexZ, 0xffffff, 22.0, 0.75);
-              spawnEffect(apexX, 0.25, apexZ, 0x00eaff, 18.0, 0.65);
-              spawnHakiLightningImpact(apexX, 0.28, apexZ, 18.0, p.elephantDirX, p.elephantDirZ, true);
+              state.screenShake = 1.15;
+              spawnEffect(apexX, 0.35, apexZ, 0xffffff, 27.0, 0.82);
+              spawnEffect(apexX, 0.25, apexZ, 0x00eaff, 23.0, 0.72);
+              spawnHakiLightningImpact(apexX, 0.28, apexZ, 21.0, p.elephantDirX, p.elephantDirZ, true);
               if (state.threeReady && state3D.scene) {
                 var craterGroup = new THREE.Group();
-                var rimGeo = new THREE.RingGeometry(6.2, 8.6, 32);
+                var rimGeo = new THREE.RingGeometry(8.0, 11.0, 40);
                 rimGeo.rotateX(-Math.PI / 2);
                 var rimMat = new THREE.MeshBasicMaterial({
                   color: 0x120c18,
@@ -7128,7 +7175,7 @@
                 });
                 var rimMesh = new THREE.Mesh(rimGeo, rimMat);
                 rimMesh.position.y = 0.06;
-                var pitGeo = new THREE.CircleGeometry(6.2, 32);
+                var pitGeo = new THREE.CircleGeometry(8.0, 40);
                 pitGeo.rotateX(-Math.PI / 2);
                 var pitMat = new THREE.MeshBasicMaterial({
                   color: 0x07040a,
@@ -7139,21 +7186,21 @@
                 var pitMesh = new THREE.Mesh(pitGeo, pitMat);
                 pitMesh.position.y = 0.04;
                 craterGroup.add(rimMesh, pitMesh);
-                for (var crI = 0; crI < 8; crI++) {
-                  var crAng = (crI / 8) * Math.PI * 2;
+                for (var crI = 0; crI < 12; crI++) {
+                  var crAng = (crI / 12) * Math.PI * 2;
                   var crChunk = new THREE.Mesh(
-                    new THREE.DodecahedronGeometry(1.15 + (crI % 3) * 0.4, 0),
+                    new THREE.DodecahedronGeometry(1.25 + (crI % 3) * 0.42, 0),
                     new THREE.MeshStandardMaterial({
-                      color: 0x2b2133,
+                      color: 0x4c4154,
                       roughness: 0.9,
                       transparent: true,
                       opacity: 0.92
                     })
                   );
                   crChunk.position.set(
-                    Math.cos(crAng) * 8.4,
+                    Math.cos(crAng) * 10.7,
                     0.55,
-                    Math.sin(crAng) * 8.4
+                    Math.sin(crAng) * 10.7
                   );
                   craterGroup.add(crChunk);
                 }
@@ -7164,6 +7211,41 @@
                   age: 0,
                   duration: 5.0
                 });
+                var bajrangRocks = new THREE.Group();
+                for (var rockBurstIndex = 0; rockBurstIndex < 20; rockBurstIndex++) {
+                  var rockAngle = (rockBurstIndex / 20) * Math.PI * 2 + Math.random() * 0.18;
+                  var rockRadius = 8.5 + Math.random() * 4.5;
+                  var flyingRock = new THREE.Mesh(
+                    new THREE.DodecahedronGeometry(0.42 + Math.random() * 0.62, 0),
+                    new THREE.MeshStandardMaterial({
+                      color: 0x4c4154,
+                      roughness: 0.95,
+                      flatShading: true,
+                      transparent: true
+                    })
+                  );
+                  flyingRock.position.set(
+                    Math.cos(rockAngle) * rockRadius,
+                    0.45 + Math.random() * 0.55,
+                    Math.sin(rockAngle) * rockRadius
+                  );
+                  flyingRock.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+                  flyingRock.userData.isFlyingRock = true;
+                  flyingRock.userData.velocity = new THREE.Vector3(
+                    Math.cos(rockAngle) * (3.5 + Math.random() * 5),
+                    6 + Math.random() * 8,
+                    Math.sin(rockAngle) * (3.5 + Math.random() * 5)
+                  );
+                  flyingRock.userData.spin = new THREE.Vector3(
+                    (Math.random() - 0.5) * 12,
+                    (Math.random() - 0.5) * 12,
+                    (Math.random() - 0.5) * 12
+                  );
+                  bajrangRocks.add(flyingRock);
+                }
+                bajrangRocks.position.set(apexX, 0, apexZ);
+                state3D.scene.add(bajrangRocks);
+                state.craters.push({ mesh: bajrangRocks, age: 0, duration: 1.8 });
               }
             } else {
               spawnHakiLightningImpact(apexX, 0.28, apexZ, endRad, p.elephantDirX, p.elephantDirZ, true);
@@ -7451,7 +7533,7 @@
           syncSkillLabels();
         }
 
-        p.charging = !!state.input.holdCharge;
+        p.charging = !!state.input.holdCharge && !isPlayerBoroStunned();
         if (p.charging) {
           p.energy = Math.min(p.maxEnergy, p.energy + 34 * dt);
           p.hp = Math.min(p.maxHp, p.hp + 12 * dt);
@@ -7468,10 +7550,16 @@
           p.energy = Math.min(p.maxEnergy, p.energy + 5.5 * dt);
         }
 
-        if (!p.grounded) {
+        var playerBoroStunned = isPlayerBoroStunned();
+        if (!p.grounded && !playerBoroStunned) {
           p.vy -= 32 * dt;
         }
-        if (p.char === "nightwake" && (p.blackHoleHeld || p.quakePunchTimer > 0)) {
+        if (playerBoroStunned) {
+          p.vx = 0;
+          p.vy = 0;
+          p.vz = 0;
+          p.dashTimer = 0;
+        } else if (p.char === "nightwake" && (p.blackHoleHeld || p.quakePunchTimer > 0)) {
           p.vx = 0;
           if (p.quakePunchTimer > 0) p.vy = 0;
           p.vz = 0;
@@ -7866,14 +7954,14 @@
             var beamHalfWidth = BORO_BEAM_NEAR_RADIUS +
               beamProgress * (BORO_BEAM_FAR_RADIUS - BORO_BEAM_NEAR_RADIUS);
             if (
-              !e.boroBreathHit &&
+              !p.boroStunnedBy &&
               playerAlong >= 0 &&
               playerAlong <= BORO_BEAM_LENGTH &&
               playerAcross <= beamHalfWidth + 1.35
             ) {
               e.boroBreathHit = true;
-              p.hp = Math.max(0, p.hp - BORO_HIT_DAMAGE);
-              p.invulnTimer = Math.max(p.invulnTimer || 0, 0.75);
+              p.boroStunnedBy = e;
+              p.boroBurnDamageAccum = 0;
               SoundFX.hit();
               state.screenShake = Math.min(0.9, state.screenShake + 0.5);
             }
@@ -8284,7 +8372,7 @@
                   fr.giantHakiGroup.children[fr.giantHakiGroup.children.length - 1].visible = !!p.redRocActive;
                 }
                 var elPulse = 1 - Math.min(1, p.elephantTimer / 0.62);
-                var fistScale = (p.redRocActive ? 4.8 : p.awakened ? 8.5 : 2.15) * (0.92 + Math.sin(elPulse * Math.PI) * 0.35);
+                var fistScale = (p.redRocActive ? 4.8 : p.awakened ? 10.5 : 2.15) * (0.92 + Math.sin(elPulse * Math.PI) * 0.35);
                 fr.giantHakiGroup.scale.set(
                   fistScale / rInflate,
                   fistScale / rStretch,
