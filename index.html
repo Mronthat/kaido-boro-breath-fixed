@@ -2965,10 +2965,10 @@
         rightHand.position.y = -1.36;
         rightArm.add(rightHand);
         var darkEndOrb = new THREE.Group();
-        darkEndOrb.position.set(0.08, 11.1, 0.18);
+        darkEndOrb.position.set(0.08, 11.9, 0.18);
         darkEndOrb.visible = false;
         var darkEndCore = new THREE.Mesh(
-          new THREE.SphereGeometry(4.65, 32, 24),
+          new THREE.SphereGeometry(5.8, 32, 24),
           createDarkEndSmokeMaterial()
         );
         darkEndOrb.add(darkEndCore);
@@ -2983,8 +2983,8 @@
         ];
         for (var wrapBandIndex = 0; wrapBandIndex < 6; wrapBandIndex++) {
           var wrapBand = createDarkEndWrapBand(
-            5.08,
-            0.62,
+            6.3,
+            0.75,
             96,
             wrapBandIndex * Math.PI / 3,
             darkEndBandOrientations[wrapBandIndex]
@@ -5448,22 +5448,37 @@
         var spawnOffsetZ = -Math.sin(p.yaw) * 0.08 + Math.cos(p.yaw) * 0.18;
         var spawnX = p.x + spawnOffsetX;
         var spawnZ = p.z + spawnOffsetZ;
+        var targetX = p.x + dir.x * 10;
+        var targetZ = p.z + dir.z * 10;
+        var targetRadius = Math.hypot(targetX, targetZ);
+        var maxTargetRadius = ARENA_RADIUS - 7;
+        if (targetRadius > maxTargetRadius) {
+          targetX *= maxTargetRadius / targetRadius;
+          targetZ *= maxTargetRadius / targetRadius;
+        }
+        if (Math.hypot(targetX - spawnX, targetZ - spawnZ) < 8) {
+          var playerRadius = Math.hypot(p.x, p.z) || 1;
+          targetX = p.x - p.x / playerRadius * 10;
+          targetZ = p.z - p.z / playerRadius * 10;
+        }
         var screenX = p.x + dir.x * 2.2;
         var screenZ = p.z + dir.z * 2.2;
-        var screenStartY = 11.1 + Math.sin(state.clockTime * 3.2) * 0.12;
+        var screenStartY = 11.9 + Math.sin(state.clockTime * 3.2) * 0.12;
+        var screenTargetX = targetX;
+        var screenTargetZ = targetZ;
         var spawnY = p.y + screenStartY;
         var projectileMesh = null;
         if (state.threeReady && state3D.scene) {
           projectileMesh = new THREE.Group();
           var darkEndBall = new THREE.Mesh(
-            new THREE.SphereGeometry(4.65, 32, 24),
+            new THREE.SphereGeometry(5.8, 32, 24),
             createDarkEndSmokeMaterial()
           );
           projectileMesh.add(darkEndBall);
           for (var projectileBandIndex = 0; projectileBandIndex < 6; projectileBandIndex++) {
             var projectileBand = createDarkEndWrapBand(
-              5.08,
-              0.62,
+              6.3,
+              0.75,
               96,
               projectileBandIndex * Math.PI / 3,
               state3D.nightwakeRig.darkEndWrapBandOrientations[projectileBandIndex]
@@ -5509,13 +5524,15 @@
           x: spawnX,
           z: spawnZ,
           startY: spawnY,
-          targetX: spawnX,
-          targetZ: spawnZ,
+          targetX: targetX,
+          targetZ: targetZ,
           screenX: screenX,
           screenZ: screenZ,
+          screenTargetX: screenTargetX,
+          screenTargetZ: screenTargetZ,
           screenStartY: screenStartY,
           age: 0,
-          duration: 1.35,
+          duration: 1.5,
           mesh: projectileMesh
         });
         p.darkEndCharging = false;
@@ -5541,10 +5558,13 @@
           var projectile = state.darkEndProjectiles[i];
           projectile.age += dt;
           var progress = Math.min(1, projectile.age / projectile.duration);
-          var easedProgress = progress * progress * (3 - 2 * progress);
-          var x = projectile.x + (projectile.targetX - projectile.x) * easedProgress;
-          var z = projectile.z + (projectile.targetZ - projectile.z) * easedProgress;
-          var y = projectile.startY * (1 - easedProgress) + 0.32 * easedProgress;
+          var horizontalProgress = Math.min(1, progress / 0.24);
+          var horizontalEase = horizontalProgress * horizontalProgress * (3 - 2 * horizontalProgress);
+          var dropProgress = Math.max(0, Math.min(1, (progress - 0.24) / 0.76));
+          var dropEase = dropProgress * dropProgress * (3 - 2 * dropProgress);
+          var x = projectile.x + (projectile.targetX - projectile.x) * horizontalEase;
+          var z = projectile.z + (projectile.targetZ - projectile.z) * horizontalEase;
+          var y = projectile.startY * (1 - dropEase) + 0.32 * dropEase;
           if (projectile.mesh) {
             projectile.mesh.position.set(x, y, z);
             projectile.mesh.rotation.y += dt * 4.5;
@@ -5556,9 +5576,9 @@
               var angle = state.clockTime * 2.8 + puff.userData.phase;
               var polarAngle = 0.48 + (puffIndex % 5) * 0.3;
               puff.position.set(
-                Math.cos(angle) * Math.sin(polarAngle) * 5,
-                Math.cos(polarAngle) * 5 + Math.sin(angle * 1.3) * 0.2,
-                Math.sin(angle) * Math.sin(polarAngle) * 5
+                Math.cos(angle) * Math.sin(polarAngle) * 6,
+                Math.cos(polarAngle) * 6 + Math.sin(angle * 1.3) * 0.2,
+                Math.sin(angle) * Math.sin(polarAngle) * 6
               );
               puff.scale.setScalar(0.9 + Math.sin(state.clockTime * 4 + puff.userData.phase) * 0.16);
             }
@@ -9014,7 +9034,7 @@
             nr.darkEndOrb.visible = p.darkEndCharging;
             if (p.darkEndCharging) {
               var darkEndProgress = Math.min(1, p.darkEndChargeTime / 4);
-              nr.darkEndOrb.position.y = 11.1 + Math.sin(state.clockTime * 3.2) * 0.12;
+              nr.darkEndOrb.position.y = 11.9 + Math.sin(state.clockTime * 3.2) * 0.12;
               nr.darkEndOrb.scale.setScalar(1);
               nr.darkEndOrb.rotation.y = p.darkEndChargeTime * (0.45 + darkEndProgress * 2.2);
               var wrapFormation = Math.min(1, darkEndProgress / 0.76);
@@ -9035,7 +9055,7 @@
                   p.darkEndChargeTime * (0.6 + darkEndProgress * 2.1 + puffIndex * 0.015) +
                   puff.userData.phase;
                 var polarAngle = 0.48 + (puffIndex % 5) * 0.3;
-                var puffRadius = (5 + Math.sin(state.clockTime * 3 + puff.userData.phase) * 0.45) *
+                var puffRadius = (6 + Math.sin(state.clockTime * 3 + puff.userData.phase) * 0.5) *
                   wrapFormation;
                 puff.position.set(
                   Math.cos(puffAngle) * Math.sin(polarAngle) * puffRadius,
@@ -9055,7 +9075,7 @@
                 var smokeSpread = 0.12 + Math.sin(smokeFlow * Math.PI) * 0.56;
                 puff.position.set(
                   1.68 - smokeFlow * 1.6 + Math.cos(smokeAngle) * smokeSpread,
-                  3.6 + smokeFlow * 7.5 + Math.sin(smokeAngle * 1.3) * smokeSpread * 0.3,
+                  3.6 + smokeFlow * 8.3 + Math.sin(smokeAngle * 1.3) * smokeSpread * 0.3,
                   0.28 + Math.sin(smokeAngle) * smokeSpread
                 );
                 puff.scale.setScalar(0.65 + Math.sin(smokeAngle * 1.7) * 0.22);
@@ -9857,10 +9877,10 @@
         if (p.char === "nightwake" && p.darkEndCharging) {
           var darkEndDir = getAimDirection();
           var darkEndChargeX = cx + darkEndDir.x * 2.2 * scale;
-          var darkEndChargeY = cy - 11.1 * scale;
+          var darkEndChargeY = cy - 11.9 * scale;
           var darkEndChargeProgress = Math.min(1, p.darkEndChargeTime / 4);
           var darkEndWrapFormation = Math.min(1, darkEndChargeProgress / 0.76);
-          var darkEndChargeRadius = Math.max(4, scale * 6.3);
+          var darkEndChargeRadius = Math.max(4, scale * 7.5);
           var darkEndHandX = cx + darkEndDir.x * 1.4 * scale;
           var darkEndHandY = cy - 1.5 * scale;
           for (var chargeSmokeIndex = 0; chargeSmokeIndex < 22; chargeSmokeIndex++) {
@@ -9911,13 +9931,32 @@
         for (var darkEndProjectileIndex = 0; darkEndProjectileIndex < state.darkEndProjectiles.length; darkEndProjectileIndex++) {
           var darkEndProjectile = state.darkEndProjectiles[darkEndProjectileIndex];
           var darkEndProjectileProgress = Math.min(1, darkEndProjectile.age / darkEndProjectile.duration);
-          var darkEndProjectileEase = darkEndProjectileProgress * darkEndProjectileProgress *
-            (3 - 2 * darkEndProjectileProgress);
-          var darkEndProjectileScreenX = cx + (darkEndProjectile.screenX - p.x) * scale;
-          var darkEndProjectileScreenY = cy + (darkEndProjectile.screenZ - p.z) * scale -
-            (darkEndProjectile.screenStartY * (1 - darkEndProjectileEase) +
-              0.32 * darkEndProjectileEase) * scale;
-          var darkEndProjectileRadius = Math.max(4, scale * 6.3);
+          var darkEndProjectileHorizontalProgress = Math.min(1, darkEndProjectileProgress / 0.24);
+          var darkEndProjectileHorizontalEase =
+            darkEndProjectileHorizontalProgress * darkEndProjectileHorizontalProgress *
+            (3 - 2 * darkEndProjectileHorizontalProgress);
+          var darkEndProjectileDropProgress = Math.max(
+            0,
+            Math.min(1, (darkEndProjectileProgress - 0.24) / 0.76)
+          );
+          var darkEndProjectileDropEase = darkEndProjectileDropProgress *
+            darkEndProjectileDropProgress * (3 - 2 * darkEndProjectileDropProgress);
+          var darkEndProjectileScreenX = cx + (
+            darkEndProjectile.screenX +
+            (darkEndProjectile.screenTargetX - darkEndProjectile.screenX) *
+              darkEndProjectileHorizontalEase -
+            p.x
+          ) * scale;
+          var darkEndProjectileScreenY = cy + (
+            darkEndProjectile.screenZ +
+            (darkEndProjectile.screenTargetZ - darkEndProjectile.screenZ) *
+              darkEndProjectileHorizontalEase -
+            p.z
+          ) * scale - (
+            darkEndProjectile.screenStartY * (1 - darkEndProjectileDropEase) +
+            0.32 * darkEndProjectileDropEase
+          ) * scale;
+          var darkEndProjectileRadius = Math.max(4, scale * 7.5);
           drawDarkEndSmokeBall(
             ctx2d,
             darkEndProjectileScreenX,
