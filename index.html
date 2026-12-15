@@ -3768,43 +3768,60 @@
               addAnimeOutline(kHornR, 1.08);
               group.add(kHornR);
 
-              var kLegL = new THREE.Mesh(
+                var kLegLGroup = new THREE.Group();
+                kLegLGroup.position.set(-0.44 * kaidoScale, 1.05 * kaidoScale, 0);
+                var kLegL = new THREE.Mesh(
                 new THREE.BoxGeometry(0.54 * kaidoScale, 1.05 * kaidoScale, 0.56 * kaidoScale),
                 kaidoPantsMat
               );
-              kLegL.position.set(-0.44 * kaidoScale, 0.52 * kaidoScale, 0);
+                kLegL.position.y = -0.53 * kaidoScale;
               addAnimeOutline(kLegL, 1.06);
-              group.add(kLegL);
+                kLegLGroup.add(kLegL);
+                group.add(kLegLGroup);
 
-              var kLegR = new THREE.Mesh(
+                var kLegRGroup = new THREE.Group();
+                kLegRGroup.position.set(0.44 * kaidoScale, 1.05 * kaidoScale, 0);
+                var kLegR = new THREE.Mesh(
                 new THREE.BoxGeometry(0.54 * kaidoScale, 1.05 * kaidoScale, 0.56 * kaidoScale),
                 kaidoPantsMat
               );
-              kLegR.position.set(0.44 * kaidoScale, 0.52 * kaidoScale, 0);
+                kLegR.position.y = -0.53 * kaidoScale;
               addAnimeOutline(kLegR, 1.06);
-              group.add(kLegR);
+                kLegRGroup.add(kLegR);
+                group.add(kLegRGroup);
 
-              var kArmL = new THREE.Mesh(
+                var kArmLGroup = new THREE.Group();
+                kArmLGroup.position.set(-1.16 * kaidoScale, 2.65 * kaidoScale, 0.12 * kaidoScale);
+                var kArmL = new THREE.Mesh(
                 new THREE.BoxGeometry(0.52 * kaidoScale, 1.35 * kaidoScale, 0.52 * kaidoScale),
                 kaidoSkinMat
               );
-              kArmL.position.set(-1.16 * kaidoScale, 2.02 * kaidoScale, 0.12 * kaidoScale);
+                kArmL.position.y = -0.62 * kaidoScale;
               addAnimeOutline(kArmL, 1.06);
-              group.add(kArmL);
+                kArmLGroup.add(kArmL);
+                group.add(kArmLGroup);
 
-              var kArmR = new THREE.Mesh(
-                new THREE.BoxGeometry(0.52 * kaidoScale, 1.35 * kaidoScale, 0.52 * kaidoScale),
-                kaidoSkinMat
-              );
-              kArmR.position.set(1.16 * kaidoScale, 2.18 * kaidoScale, 0.12 * kaidoScale);
-              kArmR.rotation.z = -0.42;
-              addAnimeOutline(kArmR, 1.06);
-              group.add(kArmR);
+                var kArmRGroup = new THREE.Group();
+                kArmRGroup.position.set(1.16 * kaidoScale, 2.65 * kaidoScale, 0.12 * kaidoScale);
+                var kArmR = new THREE.Mesh(
+                  new THREE.BoxGeometry(0.52 * kaidoScale, 1.35 * kaidoScale, 0.52 * kaidoScale),
+                  kaidoSkinMat
+                );
+                kArmR.position.y = -0.62 * kaidoScale;
+                addAnimeOutline(kArmR, 1.06);
+                kArmRGroup.add(kArmR);
+                var kHandR = new THREE.Mesh(
+                  new THREE.BoxGeometry(0.42 * kaidoScale, 0.42 * kaidoScale, 0.42 * kaidoScale),
+                  kaidoSkinMat
+                );
+                kHandR.position.set(0, -1.35 * kaidoScale, 0.12 * kaidoScale);
+                kArmRGroup.add(kHandR);
+                group.add(kArmRGroup);
 
               var kanaboGroup = new THREE.Group();
-              kanaboGroup.position.set(1.38 * kaidoScale, 2.75 * kaidoScale, 0.25 * kaidoScale);
-              kanaboGroup.rotation.z = -0.52;
-              kanaboGroup.rotation.x = 0.25;
+              kanaboGroup.position.set(0, -1.48 * kaidoScale, 0.32 * kaidoScale);
+              kanaboGroup.rotation.z = -0.08;
+              kanaboGroup.rotation.x = 0.18;
               var clubShaft = new THREE.Mesh(
                 new THREE.BoxGeometry(0.24 * kaidoScale, 1.3 * kaidoScale, 0.24 * kaidoScale),
                 kaidoKanaboMat
@@ -3826,7 +3843,14 @@
                 spike.rotation.y = spIdx * 0.65;
                 kanaboGroup.add(spike);
               }
-              group.add(kanaboGroup);
+              kArmRGroup.add(kanaboGroup);
+              group.userData.kaidoRig = {
+                leftLeg: kLegLGroup,
+                rightLeg: kLegRGroup,
+                leftArm: kArmLGroup,
+                rightArm: kArmRGroup,
+                kanabo: kanaboGroup
+              };
 
             } else if (isBrute) {
               var club = new THREE.Mesh(new THREE.BoxGeometry(0.28 * s, 1.65 * s, 0.28 * s), woodMat);
@@ -8128,7 +8152,22 @@
               e.mesh.rotation.z = Math.sin(state.clockTime * 28 + eI) * 0.18;
               e.mesh.rotation.x = 0.28;
             } else {
-              var hop = Math.abs(Math.sin(state.clockTime * 7 + eI)) * (e.isBoss ? 0.35 : 0.18);
+              var kaidoRig = e.mesh.userData.kaidoRig;
+              var hop;
+              if (kaidoRig) {
+                var kaidoMoveSpeed = Math.hypot(e.vx, e.vz);
+                var kaidoWalkBlend = Math.min(1, kaidoMoveSpeed / Math.max(0.01, e.speed * 0.35));
+                var kaidoWalkPhase = state.clockTime * 7.5 + eI;
+                var kaidoLegSwing = Math.sin(kaidoWalkPhase) * 0.42 * kaidoWalkBlend;
+                kaidoRig.leftLeg.rotation.x = kaidoLegSwing;
+                kaidoRig.rightLeg.rotation.x = -kaidoLegSwing;
+                kaidoRig.leftArm.rotation.x = -0.08 - kaidoLegSwing * 0.28;
+                kaidoRig.rightArm.rotation.x = -0.08 + kaidoLegSwing * 0.08;
+                kaidoRig.kanabo.rotation.z = -0.08 + Math.sin(kaidoWalkPhase) * 0.025 * kaidoWalkBlend;
+                hop = Math.abs(Math.sin(kaidoWalkPhase * 2)) * 0.07 * kaidoWalkBlend;
+              } else {
+                hop = Math.abs(Math.sin(state.clockTime * 7 + eI)) * (e.isBoss ? 0.35 : 0.18);
+              }
               e.mesh.position.set(e.x, hop, e.z);
               e.mesh.rotation.z = 0;
               e.mesh.rotation.x = 0;
