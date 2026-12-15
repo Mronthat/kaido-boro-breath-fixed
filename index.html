@@ -1339,6 +1339,9 @@
       var BORO_MOUTH_OFFSET = 1.35;
       var BORO_HIT_DAMAGE = 200;
       var MAX_WAVES = 5;
+      var DASH_DURATION = 0.24;
+      var DASH_SPEED_LAW = 40;
+      var DASH_SPEED_OTHER = 46;
       var desiredCamVec = null;
 
       var state = {
@@ -1375,6 +1378,10 @@
           vx: 0,
           vy: 0,
           vz: 0,
+          dashTimer: 0,
+          dashDirX: 0,
+          dashDirZ: 1,
+          dashSpeed: 0,
           yaw: Math.PI,
           grounded: true,
           jumpsUsed: 0,
@@ -6212,9 +6219,11 @@
       function performDash() {
         var p = state.player;
         if (p.cd.dash > 0 || !state.inMatch || state.paused || state.ended ||
+            p.gammaKnifeTimer > 0 ||
             (p.char === "nightwake" && (p.blackHoleHeld || p.quakePunchTimer > 0))) return;
         p.cd.dash = 0.85;
         p.invulnTimer = Math.max(p.invulnTimer, 0.32);
+        p.dashTimer = 0;
         var dir = getAimDirection();
         if (p.char === "law" && p.roomActive) {
           var oldX = p.x;
@@ -6232,7 +6241,12 @@
           spawnEffect(p.x, 0.3, p.z, 0x55c8ff, 4.0, 0.28);
           showBanner("ROOM STEP — TELEPORT", 0.75);
         } else {
-          var dashSpeed = p.char === "law" ? 26 : 30;
+          var dashSpeed = (p.char === "law" ? DASH_SPEED_LAW : DASH_SPEED_OTHER) *
+            (p.awakened ? 1.08 : 1);
+          p.dashTimer = DASH_DURATION;
+          p.dashDirX = dir.x;
+          p.dashDirZ = dir.z;
+          p.dashSpeed = dashSpeed;
           p.vx = dir.x * dashSpeed;
           p.vz = dir.z * dashSpeed;
           SoundFX.shambles();
@@ -6339,6 +6353,8 @@
         p.kingsWillTimer = 0;
         p.gatlingTickAccum = 0;
         p.invulnTimer = 0.5;
+        p.dashTimer = 0;
+        p.dashSpeed = 0;
         p.roomActive = false;
         p.roomTimer = 0;
         p.roomExitTimer = 0;
@@ -7515,6 +7531,13 @@
             p.attackAnimTimer = 0;
             p.cd.s3 = 5;
           }
+        } else if (p.dashTimer > 0) {
+          var dashStep = Math.min(dt, p.dashTimer);
+          p.vx = p.dashDirX * p.dashSpeed;
+          p.vz = p.dashDirZ * p.dashSpeed;
+          p.x += p.vx * dashStep;
+          p.z += p.vz * dashStep;
+          p.dashTimer = Math.max(0, p.dashTimer - dashStep);
         } else {
           var move = getDesiredMoveVector();
           var baseSpeed = p.awakened ? 14.5 : 11.5;
