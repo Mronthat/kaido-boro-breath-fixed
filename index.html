@@ -2874,7 +2874,7 @@
         rightHand.position.y = -1.36;
         rightArm.add(rightHand);
         var darkEndOrb = new THREE.Group();
-        darkEndOrb.position.set(0.08, 5.0, 0.18);
+        darkEndOrb.position.set(0.08, 8.8, 0.18);
         darkEndOrb.visible = false;
         var darkEndCore = new THREE.Mesh(
           new THREE.SphereGeometry(1.7, 18, 14),
@@ -8828,8 +8828,8 @@
             if (p.darkEndCharging) {
               var darkEndProgress = Math.min(1, p.darkEndChargeTime / 4);
               var darkEndPulse = 1 + Math.sin(state.clockTime * 10) * 0.06;
-              nr.darkEndOrb.position.y = 5.0 + Math.sin(state.clockTime * 3.2) * 0.12;
-              nr.darkEndOrb.scale.setScalar((0.18 + darkEndProgress * 1.37) * darkEndPulse);
+              nr.darkEndOrb.position.y = 8.8 + Math.sin(state.clockTime * 3.2) * 0.12;
+              nr.darkEndOrb.scale.setScalar((0.18 + darkEndProgress * 1.82) * darkEndPulse);
               nr.darkEndOrb.rotation.y = state.clockTime * 1.8;
               nr.darkEndOrb.userData.smokePuffs.forEach(function (puff, puffIndex) {
                 var puffAngle = state.clockTime * (2.1 + puffIndex * 0.08) + puff.userData.phase;
@@ -9585,9 +9585,9 @@
         if (p.char === "nightwake" && p.darkEndCharging) {
           var darkEndDir = getAimDirection();
           var darkEndChargeX = cx + darkEndDir.x * 2.2 * scale;
-          var darkEndChargeY = cy - 5.0 * scale;
+          var darkEndChargeY = cy - 8.8 * scale;
           var darkEndChargeProgress = Math.min(1, p.darkEndChargeTime / 4);
-          var darkEndChargeRadius = Math.max(4, scale * (0.8 + darkEndChargeProgress * 2.2));
+          var darkEndChargeRadius = Math.max(4, scale * (1.0 + darkEndChargeProgress * 3.0));
           ctx2d.fillStyle = "rgba(0, 0, 0, 0.96)";
           ctx2d.beginPath();
           ctx2d.arc(darkEndChargeX, darkEndChargeY, darkEndChargeRadius, 0, Math.PI * 2);
