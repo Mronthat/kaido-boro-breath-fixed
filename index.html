@@ -5506,7 +5506,7 @@
           targetX: targetX,
           targetZ: targetZ,
           age: 0,
-          duration: 0.72,
+          duration: 1.35,
           mesh: projectileMesh
         });
         p.darkEndCharging = false;
@@ -5535,7 +5535,7 @@
           var easedProgress = progress * progress * (3 - 2 * progress);
           var x = projectile.x + (projectile.targetX - projectile.x) * easedProgress;
           var z = projectile.z + (projectile.targetZ - projectile.z) * easedProgress;
-          var y = projectile.startY * (1 - easedProgress) + Math.sin(progress * Math.PI) * 2.8;
+          var y = projectile.startY * (1 - easedProgress) + 0.32 * easedProgress;
           if (projectile.mesh) {
             projectile.mesh.position.set(x, y, z);
             projectile.mesh.rotation.y += dt * 4.5;
@@ -9911,7 +9911,7 @@
           var darkEndProjectileScreenX = cx + (darkEndProjectileX - p.x) * scale;
           var darkEndProjectileScreenY = cy + (darkEndProjectileZ - p.z) * scale -
             (darkEndProjectile.startY * (1 - darkEndProjectileEase) +
-              Math.sin(darkEndProjectileProgress * Math.PI) * 2.4) * scale;
+              0.32 * darkEndProjectileEase) * scale;
           var darkEndProjectileRadius = Math.max(4, scale * 6.3);
           drawDarkEndSmokeBall(
             ctx2d,
