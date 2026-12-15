@@ -5646,6 +5646,7 @@
 
       function launchDarkEnd() {
         var p = state.player;
+        if (p.char !== "nightwake" || p.nightwakeQMode !== "Dark") return;
         var dir = getAimDirection();
         var spawnOffsetX = Math.cos(p.yaw) * 0.08 + Math.sin(p.yaw) * 0.18;
         var spawnOffsetZ = -Math.sin(p.yaw) * 0.08 + Math.cos(p.yaw) * 0.18;
@@ -5783,6 +5784,17 @@
           p.darkEndReleaseTimer = Math.max(0, p.darkEndReleaseTimer - dt);
           p.darkEndChargeBlend = p.darkEndReleaseStart *
             darkEndSmoothstep(p.darkEndReleaseTimer / 0.36);
+          return;
+        }
+        if (p.char !== "nightwake" || p.nightwakeQMode !== "Dark") {
+          releaseDarkEndCaptures(p.darkEndCapturedEnemies);
+          p.darkEndCharging = false;
+          p.darkEndChargeTime = 0;
+          p.darkEndChargeBlend = 0;
+          p.attackAnimTimer = 0;
+          p.energy = Math.min(p.maxEnergy, p.energy + 40);
+          syncSkillLabels();
+          showBanner("DARK END — SWITCH TO DARK MODE", 1.0);
           return;
         }
         p.darkEndChargeTime = Math.min(DARK_END_CHARGE_DURATION, p.darkEndChargeTime + dt);
