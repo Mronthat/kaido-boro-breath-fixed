@@ -1340,7 +1340,7 @@
       var BORO_HIT_DAMAGE = 150;
       var MAX_WAVES = 5;
       var PASSIVE_HEAL_PER_SECOND = 10 / 5.5;
-      var DASH_DURATION = 0.20;
+      var DASH_DURATION = 0.16;
       var DASH_SPEED_LAW = 40;
       var DASH_SPEED_OTHER = 46;
       var desiredCamVec = null;
@@ -7964,6 +7964,7 @@
               e.boroBreathHit = true;
               p.boroStunnedBy = e;
               p.boroBurnDamageAccum = 0;
+              p.hp = Math.max(0, p.hp - BORO_HIT_DAMAGE);
               SoundFX.hit();
               state.screenShake = Math.min(0.9, state.screenShake + 0.5);
             }
