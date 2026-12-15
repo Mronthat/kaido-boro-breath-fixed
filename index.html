@@ -2756,6 +2756,59 @@
         });
       }
 
+      function createDarkEndWrapBand(radius, width, segments, phase) {
+        var geometry = new THREE.BufferGeometry();
+        var positions = new Float32Array((segments + 1) * 2 * 3);
+        var indices = [];
+        function pointAt(t) {
+          var polar = 0.25 + t * (Math.PI - 0.5);
+          var azimuth = phase + t * Math.PI * 3;
+          return new THREE.Vector3(
+            Math.sin(polar) * Math.cos(azimuth),
+            Math.cos(polar),
+            Math.sin(polar) * Math.sin(azimuth)
+          );
+        }
+        for (var segment = 0; segment <= segments; segment++) {
+          var t = segment / segments;
+          var center = pointAt(t);
+          var before = pointAt(Math.max(0, t - 0.001));
+          var after = pointAt(Math.min(1, t + 0.001));
+          var tangent = after.sub(before).normalize();
+          var side = tangent.clone().cross(center).normalize();
+          var halfWidth = width * 0.5;
+          var vertexA = center.clone().multiplyScalar(radius).addScaledVector(side, halfWidth);
+          var vertexB = center.clone().multiplyScalar(radius).addScaledVector(side, -halfWidth);
+          var vertexOffset = segment * 6;
+          positions[vertexOffset] = vertexA.x;
+          positions[vertexOffset + 1] = vertexA.y;
+          positions[vertexOffset + 2] = vertexA.z;
+          positions[vertexOffset + 3] = vertexB.x;
+          positions[vertexOffset + 4] = vertexB.y;
+          positions[vertexOffset + 5] = vertexB.z;
+          if (segment < segments) {
+            indices.push(segment * 2, segment * 2 + 1, segment * 2 + 2);
+            indices.push(segment * 2 + 1, segment * 2 + 3, segment * 2 + 2);
+          }
+        }
+        geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+        geometry.setIndex(indices);
+        geometry.setDrawRange(0, 0);
+        geometry.computeVertexNormals();
+        geometry.computeBoundingSphere();
+        var band = new THREE.Mesh(
+          geometry,
+          new THREE.MeshBasicMaterial({
+            color: 0x000000,
+            side: THREE.DoubleSide,
+            polygonOffset: true,
+            polygonOffsetFactor: -1
+          })
+        );
+        band.userData.segmentCount = segments;
+        return band;
+      }
+
       function buildNightwakeRig() {
         var root = new THREE.Group();
         var skinMat = new THREE.MeshStandardMaterial({ color: 0xc98e6b, roughness: 0.58 });
@@ -2919,6 +2972,12 @@
           createDarkEndSmokeMaterial()
         );
         darkEndOrb.add(darkEndCore);
+        var darkEndWrapBands = [];
+        for (var wrapBandIndex = 0; wrapBandIndex < 6; wrapBandIndex++) {
+          var wrapBand = createDarkEndWrapBand(2.82, 0.42, 96, wrapBandIndex * Math.PI / 3);
+          darkEndOrb.add(wrapBand);
+          darkEndWrapBands.push(wrapBand);
+        }
         var darkEndSmokeGeometry = new THREE.SphereGeometry(0.58, 9, 7);
         var darkEndSmokeOuterMat = new THREE.MeshBasicMaterial({
           color: 0x000000,
@@ -2945,6 +3004,7 @@
           darkEndSmokePuffs.push(darkEndPuff);
         }
         darkEndOrb.userData.core = darkEndCore;
+        darkEndOrb.userData.wrapBands = darkEndWrapBands;
         darkEndOrb.userData.smokePuffs = darkEndSmokePuffs;
         root.add(darkEndOrb);
         var darkEndChargeSmoke = new THREE.Group();
@@ -5379,6 +5439,19 @@
             createDarkEndSmokeMaterial()
           );
           projectileMesh.add(darkEndBall);
+          for (var projectileBandIndex = 0; projectileBandIndex < 6; projectileBandIndex++) {
+            var projectileBand = createDarkEndWrapBand(
+              5.08,
+              0.62,
+              96,
+              projectileBandIndex * Math.PI / 3
+            );
+            projectileBand.geometry.setDrawRange(
+              0,
+              projectileBand.userData.segmentCount * 6
+            );
+            projectileMesh.add(projectileBand);
+          }
           for (var puffIndex = 0; puffIndex < 20; puffIndex++) {
             var puff = new THREE.Group();
             var puffGeometry = new THREE.SphereGeometry(0.58, 9, 7);
@@ -8921,6 +8994,15 @@
               nr.darkEndOrb.rotation.y = p.darkEndChargeTime * (0.45 + darkEndProgress * 2.2);
               nr.darkEndOrb.userData.core.visible = darkEndProgress >= 0.98;
               nr.darkEndOrb.userData.core.material.uniforms.uTime.value = state.clockTime;
+              nr.darkEndOrb.userData.wrapBands.forEach(function (band, bandIndex) {
+                var bandStart = bandIndex * 0.035;
+                var bandProgress = Math.max(0, Math.min(
+                  1,
+                  (darkEndProgress - bandStart) / (1 - bandStart)
+                ));
+                var visibleSegments = Math.floor(bandProgress * band.userData.segmentCount);
+                band.geometry.setDrawRange(0, visibleSegments * 6);
+              });
               nr.darkEndOrb.userData.smokePuffs.forEach(function (puff, puffIndex) {
                 var puffAngle =
                   p.darkEndChargeTime * (0.6 + darkEndProgress * 2.1 + puffIndex * 0.015) +
@@ -9276,7 +9358,29 @@
       function drawDarkEndSmokeBall(ctx, x, y, radius, rotation, progress) {
         var puffCount = 38;
         var formation = Math.max(0, Math.min(1, progress));
+        ctx.save();
         ctx.fillStyle = "#000000";
+        ctx.strokeStyle = "#000000";
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        for (var bandIndex = 0; bandIndex < 6; bandIndex++) {
+          var bandStart = bandIndex * 0.035;
+          var bandProgress = Math.max(0, Math.min(1, (formation - bandStart) / (1 - bandStart)));
+          if (bandProgress <= 0) continue;
+          var bandSegments = Math.max(1, Math.floor(72 * bandProgress));
+          ctx.lineWidth = Math.max(1, radius * 0.11 * bandProgress);
+          ctx.beginPath();
+          for (var bandStep = 0; bandStep <= bandSegments; bandStep++) {
+            var bandT = bandStep / 72;
+            var bandPolar = 0.25 + bandT * (Math.PI - 0.5);
+            var bandAngle = bandIndex * Math.PI / 3 + bandT * Math.PI * 3 + rotation;
+            var bandX = x + Math.sin(bandPolar) * Math.cos(bandAngle) * radius;
+            var bandY = y - Math.cos(bandPolar) * radius;
+            if (bandStep === 0) ctx.moveTo(bandX, bandY);
+            else ctx.lineTo(bandX, bandY);
+          }
+          ctx.stroke();
+        }
         if (formation >= 0.98) {
           ctx.beginPath();
           ctx.arc(x, y, radius, 0, Math.PI * 2);
@@ -9298,6 +9402,7 @@
           );
           ctx.fill();
         }
+        ctx.restore();
       }
 
       function render2DFallback() {
