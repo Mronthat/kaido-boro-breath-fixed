@@ -2909,6 +2909,24 @@
         darkEndOrb.userData.shell = darkEndShell;
         darkEndOrb.userData.smokePuffs = darkEndSmokePuffs;
         root.add(darkEndOrb);
+        var darkEndChargeSmoke = new THREE.Group();
+        darkEndChargeSmoke.visible = false;
+        var darkEndChargeSmokePuffs = [];
+        for (var chargeSmokeIndex = 0; chargeSmokeIndex < 32; chargeSmokeIndex++) {
+          var chargeSmokePuff = new THREE.Mesh(
+            new THREE.SphereGeometry(0.3 + (chargeSmokeIndex % 4) * 0.08, 7, 5),
+            new THREE.MeshBasicMaterial({
+              color: 0x000000,
+              transparent: true,
+              opacity: 0.84,
+              depthWrite: false
+            })
+          );
+          chargeSmokePuff.userData.phase = chargeSmokeIndex / 32;
+          darkEndChargeSmoke.add(chargeSmokePuff);
+          darkEndChargeSmokePuffs.push(chargeSmokePuff);
+        }
+        root.add(darkEndChargeSmoke);
         var darkSmoke = new THREE.Group();
         darkSmoke.position.y = rightHand.position.y;
         rightArm.add(darkSmoke);
@@ -3291,6 +3309,7 @@
           rightArm: rightArm,
           rightHand: rightHand,
           darkEndOrb: darkEndOrb,
+          darkEndChargeSmoke: darkEndChargeSmoke,
           darkSmoke: darkSmoke,
           darkFireGroup: darkFireGroup,
           leftArm: leftArm,
@@ -8833,12 +8852,28 @@
               nr.darkEndOrb.rotation.y = state.clockTime * 1.8;
               nr.darkEndOrb.userData.smokePuffs.forEach(function (puff, puffIndex) {
                 var puffAngle = state.clockTime * (2.1 + puffIndex * 0.08) + puff.userData.phase;
-                var puffRadius = 1.75 + Math.sin(state.clockTime * 3 + puff.userData.phase) * 0.22;
+                var polarAngle = 0.48 + (puffIndex % 5) * 0.3;
+                var puffRadius = 2.58 + Math.sin(state.clockTime * 3 + puff.userData.phase) * 0.26;
                 puff.position.set(
-                  Math.cos(puffAngle) * puffRadius,
-                  Math.sin(puffAngle * 1.4) * 0.62,
-                  Math.sin(puffAngle) * puffRadius
+                  Math.cos(puffAngle) * Math.sin(polarAngle) * puffRadius,
+                  Math.cos(polarAngle) * puffRadius + Math.sin(state.clockTime * 3.4 + puff.userData.phase) * 0.12,
+                  Math.sin(puffAngle) * Math.sin(polarAngle) * puffRadius
                 );
+              });
+            }
+            nr.darkEndChargeSmoke.visible = p.darkEndCharging;
+            if (p.darkEndCharging) {
+              nr.darkEndChargeSmoke.children.forEach(function (puff) {
+                var smokeFlow = (state.clockTime * 0.72 + puff.userData.phase) % 1;
+                var smokeAngle = state.clockTime * 4.2 + puff.userData.phase * Math.PI * 8;
+                var smokeSpread = 0.12 + Math.sin(smokeFlow * Math.PI) * 0.56;
+                puff.position.set(
+                  1.68 - smokeFlow * 1.6 + Math.cos(smokeAngle) * smokeSpread,
+                  3.6 + smokeFlow * 7.5 + Math.sin(smokeAngle * 1.3) * smokeSpread * 0.3,
+                  0.28 + Math.sin(smokeAngle) * smokeSpread
+                );
+                puff.scale.setScalar(0.65 + Math.sin(smokeAngle * 1.7) * 0.22);
+                puff.material.opacity = 0.62 + (1 - smokeFlow) * 0.28;
               });
             }
             nr.darkSmoke.visible = darkModeActive;
@@ -9587,20 +9622,39 @@
           var darkEndChargeX = cx + darkEndDir.x * 2.2 * scale;
           var darkEndChargeY = cy - 11.1 * scale;
           var darkEndChargeProgress = Math.min(1, p.darkEndChargeTime / 4);
-          var darkEndChargeRadius = Math.max(4, scale * (1.5 + darkEndChargeProgress * 4.8));
+          var darkEndChargeRadius = Math.max(1.5, scale * (0.2 + darkEndChargeProgress * 6.1));
+          var darkEndHandX = cx + darkEndDir.x * 1.4 * scale;
+          var darkEndHandY = cy - 1.5 * scale;
+          for (var chargeSmokeIndex = 0; chargeSmokeIndex < 22; chargeSmokeIndex++) {
+            var chargeSmokeFlow = (state.clockTime * 0.72 + chargeSmokeIndex / 22) % 1;
+            var chargeSmokeAngle = state.clockTime * 4.2 + chargeSmokeIndex * 2.399;
+            var chargeSmokeSpread = scale * (0.08 + Math.sin(chargeSmokeFlow * Math.PI) * 0.42);
+            ctx2d.fillStyle = "rgba(0, 0, 0, 0.92)";
+            ctx2d.beginPath();
+            ctx2d.arc(
+              darkEndHandX + (darkEndChargeX - darkEndHandX) * chargeSmokeFlow +
+                Math.cos(chargeSmokeAngle) * chargeSmokeSpread,
+              darkEndHandY + (darkEndChargeY - darkEndHandY) * chargeSmokeFlow +
+                Math.sin(chargeSmokeAngle * 1.3) * chargeSmokeSpread * 0.3,
+              Math.max(1.5, scale * (0.18 + (chargeSmokeIndex % 4) * 0.05)),
+              0,
+              Math.PI * 2
+            );
+            ctx2d.fill();
+          }
           ctx2d.fillStyle = "rgba(0, 0, 0, 0.96)";
           ctx2d.beginPath();
           ctx2d.arc(darkEndChargeX, darkEndChargeY, darkEndChargeRadius, 0, Math.PI * 2);
           ctx2d.fill();
-          for (var darkEndPuffIndex = 0; darkEndPuffIndex < 9; darkEndPuffIndex++) {
+          for (var darkEndPuffIndex = 0; darkEndPuffIndex < 18; darkEndPuffIndex++) {
             var darkEndPuffAngle = state.clockTime * 2.2 + darkEndPuffIndex * 2.399;
-            var darkEndPuffRadius = darkEndChargeRadius * (1.1 + (darkEndPuffIndex % 3) * 0.16);
+            var darkEndPuffRadius = darkEndChargeRadius * (0.92 + (darkEndPuffIndex % 4) * 0.1);
             ctx2d.fillStyle = "rgba(0, 0, 0, 0.96)";
             ctx2d.beginPath();
             ctx2d.arc(
               darkEndChargeX + Math.cos(darkEndPuffAngle) * darkEndPuffRadius,
               darkEndChargeY + Math.sin(darkEndPuffAngle) * darkEndPuffRadius,
-              Math.max(2, darkEndChargeRadius * 0.28),
+              Math.max(2, darkEndChargeRadius * (0.18 + (darkEndPuffIndex % 3) * 0.035)),
               0,
               Math.PI * 2
             );
