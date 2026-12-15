@@ -2997,10 +2997,10 @@
         var blackHoleEffect = new THREE.Group();
         var blackHoleGroundMat = new THREE.MeshBasicMaterial({
           color: 0x000000,
-          transparent: true,
+          transparent: false,
           opacity: 1,
           side: THREE.DoubleSide,
-          depthWrite: false
+          depthWrite: true
         });
         var blackHoleRingMat = new THREE.MeshBasicMaterial({
           color: 0x000000,
@@ -3014,21 +3014,22 @@
           blackHoleGroundMat
         );
         blackHoleGround.rotation.x = -Math.PI / 2;
-        blackHoleGround.position.y = 0.045;
+        blackHoleGround.position.y = 0.12;
+        blackHoleGround.renderOrder = 1;
         blackHoleEffect.add(blackHoleGround);
         var blackHoleOuterRing = new THREE.Mesh(
           new THREE.RingGeometry(blackHoleVisualRadius * 0.92, blackHoleVisualRadius, 64),
           blackHoleRingMat
         );
         blackHoleOuterRing.rotation.x = -Math.PI / 2;
-        blackHoleOuterRing.position.y = 0.07;
+        blackHoleOuterRing.position.y = 0.145;
         blackHoleEffect.add(blackHoleOuterRing);
         var blackHoleInnerRing = new THREE.Mesh(
           new THREE.RingGeometry(blackHoleVisualRadius * 0.48, blackHoleVisualRadius * 0.53, 48),
           blackHoleRingMat
         );
         blackHoleInnerRing.rotation.x = -Math.PI / 2;
-        blackHoleInnerRing.position.y = 0.075;
+        blackHoleInnerRing.position.y = 0.16;
         blackHoleEffect.add(blackHoleInnerRing);
         var blackHoleWaveMeshes = [];
         var blackHoleWaveBands = [
@@ -3064,12 +3065,58 @@
               depthWrite: false
             })
           );
-          waveMesh.position.y = 0.09 + waveIndex * 0.015;
+          waveMesh.position.y = 0.18 + waveIndex * 0.025;
           waveMesh.renderOrder = 2;
           waveMesh.userData.phase = waveIndex * 1.7;
           waveMesh.userData.baseColor = waveBand.color;
           blackHoleEffect.add(waveMesh);
           blackHoleWaveMeshes.push(waveMesh);
+        }
+        var blackHoleSquiggleMeshes = [];
+        var blackHoleSquiggleColors = [0x9b4dff, 0xd084ff, 0x742cff, 0xb85cff, 0x8e3dff];
+        for (var blackHoleSquiggleIndex = 0; blackHoleSquiggleIndex < 5; blackHoleSquiggleIndex++) {
+          var blackHoleSquigglePhase = (blackHoleSquiggleIndex / 5) * Math.PI * 2;
+          var blackHoleSquigglePoints = [];
+          for (var blackHoleSquiggleStep = 0; blackHoleSquiggleStep < 96; blackHoleSquiggleStep++) {
+            var blackHoleSquiggleAngle = (blackHoleSquiggleStep / 96) * Math.PI * 2;
+            var blackHoleSquiggleRadius =
+              blackHoleVisualRadius * (0.63 + blackHoleSquiggleIndex * 0.055) +
+              Math.sin(blackHoleSquiggleAngle * 5 + blackHoleSquigglePhase) * 0.48 +
+              Math.sin(blackHoleSquiggleAngle * 11 + blackHoleSquigglePhase) * 0.16;
+            var blackHoleSquiggleHeight =
+              0.72 +
+              Math.sin(blackHoleSquiggleAngle * 7 + blackHoleSquigglePhase) * 0.34 +
+              Math.sin(blackHoleSquiggleAngle * 13 + blackHoleSquigglePhase) * 0.12;
+            blackHoleSquigglePoints.push(
+              new THREE.Vector3(
+                Math.cos(blackHoleSquiggleAngle) * blackHoleSquiggleRadius,
+                blackHoleSquiggleHeight,
+                Math.sin(blackHoleSquiggleAngle) * blackHoleSquiggleRadius
+              )
+            );
+          }
+          var blackHoleSquiggleCurve = new THREE.CatmullRomCurve3(
+            blackHoleSquigglePoints,
+            true,
+            "catmullrom",
+            0.5
+          );
+          var blackHoleSquiggle = new THREE.Mesh(
+            new THREE.TubeGeometry(blackHoleSquiggleCurve, 192, 0.085, 5, true),
+            new THREE.MeshBasicMaterial({
+              color: blackHoleSquiggleColors[blackHoleSquiggleIndex],
+              transparent: true,
+              opacity: 0.94,
+              blending: THREE.AdditiveBlending,
+              side: THREE.DoubleSide,
+              depthWrite: false
+            })
+          );
+          blackHoleSquiggle.renderOrder = 4;
+          blackHoleSquiggle.userData.phase = blackHoleSquigglePhase;
+          blackHoleSquiggle.userData.baseOpacity = 0.94;
+          blackHoleEffect.add(blackHoleSquiggle);
+          blackHoleSquiggleMeshes.push(blackHoleSquiggle);
         }
         var blackHoleSpikeMat = new THREE.MeshBasicMaterial({
           color: 0x000000,
@@ -3136,7 +3183,6 @@
           depthWrite: false
         });
         var blackHoleFadeMaterials = [
-          { material: blackHoleGroundMat, opacity: 1 },
           { material: blackHoleRingMat, opacity: 0.8 },
           { material: blackHoleSpikeMat, opacity: 1 },
           { material: blackHoleSmokeOuterMat, opacity: 0.72 },
@@ -3255,6 +3301,7 @@
           blackHoleEffect: blackHoleEffect,
           blackHoleFadeMaterials: blackHoleFadeMaterials,
           blackHoleWaveMeshes: blackHoleWaveMeshes,
+          blackHoleSquiggleMeshes: blackHoleSquiggleMeshes,
           blackHoleSpikeMeshes: blackHoleSpikeMeshes,
           blackHoleSmokePuffs: blackHoleSmokePuffs,
           blackHoleAirPuffs: blackHoleAirPuffs,
@@ -8530,6 +8577,19 @@
                   (0.34 + Math.sin(state.clockTime * 4.5 + waveMesh.userData.phase) * 0.16) *
                   p.blackHoleFade * (waveGlitch ? 1.4 : 1);
               }
+              for (var blackHoleSquiggleIndex = 0; blackHoleSquiggleIndex < nr.blackHoleSquiggleMeshes.length; blackHoleSquiggleIndex++) {
+                var blackHoleSquiggle = nr.blackHoleSquiggleMeshes[blackHoleSquiggleIndex];
+                blackHoleSquiggle.rotation.y =
+                  -state.clockTime * (0.42 + blackHoleSquiggleIndex * 0.12) +
+                  blackHoleSquiggle.userData.phase;
+                var blackHoleSquigglePulse =
+                  1 + Math.sin(state.clockTime * 6.5 + blackHoleSquiggle.userData.phase) * 0.08;
+                blackHoleSquiggle.scale.set(blackHoleSquigglePulse, 1, blackHoleSquigglePulse);
+                blackHoleSquiggle.material.opacity =
+                  blackHoleSquiggle.userData.baseOpacity *
+                  p.blackHoleFade *
+                  (0.82 + Math.sin(state.clockTime * 7.2 + blackHoleSquiggle.userData.phase) * 0.16);
+              }
               for (var blackHoleSpikeIndex = 0; blackHoleSpikeIndex < nr.blackHoleSpikeMeshes.length; blackHoleSpikeIndex++) {
                 var blackHoleSpike = nr.blackHoleSpikeMeshes[blackHoleSpikeIndex];
                 var blackHoleSpikePulse =
@@ -8869,7 +8929,7 @@
             5
           );
           ctx2d.save();
-          ctx2d.globalAlpha = p.blackHoleFade * (blackHoleGlitch > 0.8 ? 0.55 : 1);
+          ctx2d.globalAlpha = 1;
           var blackHolePxRadius = p.blackHoleRadius * scale;
           ctx2d.fillStyle = "#000000";
           ctx2d.strokeStyle = "rgba(12, 10, 16, 0.95)";
@@ -8879,13 +8939,13 @@
           ctx2d.fill();
           ctx2d.stroke();
           for (var waveIndex = 0; waveIndex < 3; waveIndex++) {
-            var waveBaseRadius = blackHolePxRadius * (0.48 + waveIndex * 0.18);
+            var waveBaseRadius = blackHolePxRadius * (0.74 + waveIndex * 0.105);
             ctx2d.strokeStyle = waveIndex === 0
-              ? "rgba(112, 41, 163, 0.78)"
+              ? "rgba(112, 41, 255, 0.96)"
               : waveIndex === 1
-              ? "rgba(155, 77, 255, 0.72)"
-              : "rgba(208, 132, 255, 0.66)";
-            ctx2d.lineWidth = Math.max(1.5, scale * 0.16);
+              ? "rgba(177, 80, 255, 0.98)"
+              : "rgba(221, 154, 255, 0.92)";
+            ctx2d.lineWidth = Math.max(2.2, scale * 0.22);
             ctx2d.beginPath();
             for (var waveStep = 0; waveStep <= 96; waveStep++) {
               var waveAngle = (waveStep / 96) * Math.PI * 2;
