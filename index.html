@@ -1448,6 +1448,7 @@
           darkEndChargeBlend: 0,
           darkEndReleaseTimer: 0,
           darkEndReleaseStart: 0,
+          darkEndCapturedEnemies: [],
           tactStage: "idle",
           tactElapsed: 0,
           tactMinDuration: 2.0,
@@ -4109,6 +4110,7 @@
             boroBreathDirZ: 1,
             boroBreathHit: false,
             boroBreathMesh: null,
+            darkEndCapture: null,
             hitFlash: 0,
             mesh: mesh
           });
@@ -5462,6 +5464,186 @@
         }
       }
 
+      function damageDarkEndEnemy(enemy, damage) {
+        enemy.hp -= damage;
+        enemy.hitFlash = 0.18;
+        if (!state.player.awakened) {
+          state.player.awakening = Math.min(100, state.player.awakening + 2);
+        }
+        if (enemy.hp > 0) return true;
+
+        SoundFX.ko();
+        state.kills++;
+        spawnEffect(enemy.x, 0.28, enemy.z, 0x08070b, enemy.radius * 2.4, 0.42);
+        if (enemy.mesh && state3D.scene) state3D.scene.remove(enemy.mesh);
+        var enemyIndex = state.enemies.indexOf(enemy);
+        if (enemyIndex >= 0) state.enemies.splice(enemyIndex, 1);
+        return false;
+      }
+
+      function updateDarkEndCapturedEnemies(capturedEnemies, centerX, centerY, centerZ, dt) {
+        for (var i = capturedEnemies.length - 1; i >= 0; i--) {
+          var enemy = capturedEnemies[i];
+          if (state.enemies.indexOf(enemy) < 0 || !enemy.darkEndCapture) {
+            capturedEnemies.splice(i, 1);
+            continue;
+          }
+
+          var capture = enemy.darkEndCapture;
+          capture.age += dt;
+          capture.angle += capture.spinSpeed * dt;
+          var orbitX = Math.cos(capture.angle) * capture.orbitRadius;
+          var orbitY = Math.sin(capture.angle) * capture.orbitRadius *
+            Math.sin(capture.orbitTilt);
+          var orbitZ = Math.sin(capture.angle) * capture.orbitRadius *
+            Math.cos(capture.orbitTilt);
+          var progress = darkEndSmoothstep(Math.min(1, capture.age / capture.duration));
+          capture.x = centerX + orbitX;
+          capture.y = centerY + orbitY;
+          capture.z = centerZ + orbitZ;
+          enemy.x = capture.startX + (capture.x - capture.startX) * progress;
+          enemy.z = capture.startZ + (capture.z - capture.startZ) * progress;
+          capture.currentY = capture.startY + (capture.y - capture.startY) * progress;
+          capture.rotationX += dt * capture.rotationSpeedX;
+          capture.rotationY += dt * capture.rotationSpeedY;
+          capture.rotationZ += dt * capture.rotationSpeedZ;
+          enemy.vx = 0;
+          enemy.vz = 0;
+
+          if (enemy.mesh) {
+            enemy.mesh.position.set(enemy.x, capture.currentY, enemy.z);
+            enemy.mesh.rotation.set(
+              capture.rotationX,
+              capture.rotationY,
+              capture.rotationZ
+            );
+          }
+
+          if (progress >= 1 && !capture.initialDamageDone) {
+            capture.initialDamageDone = true;
+            SoundFX.hit();
+            if (!damageDarkEndEnemy(enemy, 30)) capturedEnemies.splice(i, 1);
+          }
+        }
+      }
+
+      function captureDarkEndEnemies(capturedEnemies, centerX, centerY, centerZ, dt) {
+        for (var i = 0; i < state.enemies.length; i++) {
+          var enemy = state.enemies[i];
+          if (enemy.darkEndCapture) continue;
+          var distance = Math.hypot(enemy.x - centerX, enemy.z - centerZ);
+          if (distance > 22) continue;
+
+          var orbitTilt = Math.random() * Math.PI;
+          var spinDirection = Math.random() < 0.5 ? -1 : 1;
+          enemy.darkEndCapture = {
+            startX: enemy.x,
+            startY: enemy.mesh ? enemy.mesh.position.y : 0,
+            startZ: enemy.z,
+            x: centerX,
+            y: centerY,
+            z: centerZ,
+            currentY: enemy.mesh ? enemy.mesh.position.y : 0,
+            age: 0,
+            duration: Math.max(0.55, Math.min(1.45, distance / 16)),
+            orbitRadius: 2.2 + Math.random() * 2.8,
+            orbitTilt: orbitTilt,
+            angle: Math.random() * Math.PI * 2,
+            spinSpeed: spinDirection * (2.1 + Math.random() * 4.2),
+            rotationX: Math.random() * Math.PI * 2,
+            rotationY: Math.random() * Math.PI * 2,
+            rotationZ: Math.random() * Math.PI * 2,
+            rotationSpeedX: (Math.random() - 0.5) * 9,
+            rotationSpeedY: (Math.random() - 0.5) * 9,
+            rotationSpeedZ: (Math.random() - 0.5) * 9,
+            initialDamageDone: false
+          };
+          capturedEnemies.push(enemy);
+        }
+        updateDarkEndCapturedEnemies(capturedEnemies, centerX, centerY, centerZ, dt);
+      }
+
+      function releaseDarkEndCaptures(capturedEnemies) {
+        for (var i = 0; i < capturedEnemies.length; i++) {
+          var enemy = capturedEnemies[i];
+          if (!enemy.darkEndCapture) continue;
+          enemy.darkEndCapture = null;
+          enemy.vx = 0;
+          enemy.vz = 0;
+          if (enemy.mesh) {
+            enemy.mesh.position.set(enemy.x, 0, enemy.z);
+            enemy.mesh.rotation.set(0, 0, 0);
+          }
+        }
+        capturedEnemies.length = 0;
+      }
+
+      function spawnDarkEndExplosion(x, z) {
+        var burst = null;
+        if (state.threeReady && state3D.scene) {
+          burst = new THREE.Group();
+          for (var i = 0; i < 24; i++) {
+            var angle = (i / 24) * Math.PI * 2 + Math.random() * 0.18;
+            var ringRadius = 0.25 + (i % 5) * 0.12;
+            var puff = new THREE.Mesh(
+              new THREE.SphereGeometry(0.7 + Math.random() * 0.65, 9, 7),
+              new THREE.MeshBasicMaterial({
+                color: 0x000000,
+                transparent: true,
+                opacity: 0.95,
+                depthWrite: false
+              })
+            );
+            puff.position.set(
+              Math.cos(angle) * ringRadius,
+              0.25 + (i % 4) * 0.22,
+              Math.sin(angle) * ringRadius
+            );
+            puff.scale.set(
+              1.25 + (i % 3) * 0.2,
+              0.8 + (i % 4) * 0.12,
+              1.25 + (i % 3) * 0.2
+            );
+            burst.add(puff);
+          }
+          burst.position.set(x, 0, z);
+          state3D.scene.add(burst);
+        }
+        state.effects.push({
+          x: x,
+          y: 0.2,
+          z: z,
+          maxRadius: 7.5,
+          age: 0,
+          duration: 0.9,
+          mesh: burst,
+          isDarkEndExplosion: true
+        });
+      }
+
+      function applyDarkEndExplosion(projectile) {
+        var hitCount = 0;
+        for (var i = state.enemies.length - 1; i >= 0; i--) {
+          var enemy = state.enemies[i];
+          var dx = enemy.x - projectile.targetX;
+          var dz = enemy.z - projectile.targetZ;
+          var distance = Math.hypot(dx, dz);
+          if (distance > 19 + enemy.radius) continue;
+
+          enemy.darkEndCapture = null;
+          enemy.hitFlash = 0.22;
+          if (!damageDarkEndEnemy(enemy, 40)) continue;
+          var directionX = distance > 0.001 ? dx / distance : Math.sin(state.player.yaw);
+          var directionZ = distance > 0.001 ? dz / distance : Math.cos(state.player.yaw);
+          enemy.vx = directionX * 34;
+          enemy.vz = directionZ * 34;
+          enemy.stunTimer = 0;
+          hitCount++;
+        }
+        if (hitCount > 0) SoundFX.hit();
+        state.screenShake = Math.min(1, state.screenShake + 0.65);
+      }
+
       function launchDarkEnd() {
         var p = state.player;
         var dir = getAimDirection();
@@ -5485,6 +5667,7 @@
         var screenStartY = 11.9 + Math.sin(state.clockTime * 3.2) * 0.12 +
           Math.sin(state.clockTime * 3.5) * 0.05;
         var spawnY = p.y + screenStartY;
+        var capturedEnemies = p.darkEndCapturedEnemies.slice();
         var chargeProgress = Math.min(1, p.darkEndChargeTime / DARK_END_CHARGE_DURATION);
         var chargeOrbRotation = p.darkEndChargeTime * (0.45 + chargeProgress * 2.2);
         var screenRotationStart =
@@ -5498,6 +5681,8 @@
             createDarkEndSmokeMaterial()
           );
           darkEndBall.material.uniforms.uTime.value = state.clockTime;
+          darkEndBall.material.uniforms.uOpacity.value =
+            capturedEnemies.length > 0 ? 0.56 : 1;
           projectileMesh.add(darkEndBall);
           for (var projectileBandIndex = 0; projectileBandIndex < 6; projectileBandIndex++) {
             var projectileBand = createDarkEndWrapBand(
@@ -5575,12 +5760,14 @@
           screenStartY: screenStartY,
           screenRotationStart: screenRotationStart,
           screenRotationSpeed: screenRotationSpeed,
+          capturedEnemies: capturedEnemies,
           age: 0,
           duration: 1.5,
           mesh: projectileMesh
         });
         p.darkEndCharging = false;
         p.darkEndChargeTime = 0;
+        p.darkEndCapturedEnemies.length = 0;
         p.darkEndReleaseStart = p.darkEndChargeBlend;
         p.darkEndReleaseTimer = 0.36;
         p.attackAnimTimer = 0.32;
@@ -5602,6 +5789,15 @@
         p.darkEndChargeBlend = darkEndSmoothstep(
           Math.min(1, p.darkEndChargeTime / 0.4)
         );
+        var orbOffsetX = Math.cos(p.yaw) * 0.08 + Math.sin(p.yaw) * 0.18;
+        var orbOffsetZ = -Math.sin(p.yaw) * 0.08 + Math.cos(p.yaw) * 0.18;
+        captureDarkEndEnemies(
+          p.darkEndCapturedEnemies,
+          p.x + orbOffsetX,
+          p.y + 11.9 + Math.sin(state.clockTime * 3.2) * 0.12,
+          p.z + orbOffsetZ,
+          dt
+        );
         p.attackAnimTimer = Math.max(p.attackAnimTimer, 0.08);
         syncSkillLabels();
         if (p.darkEndChargeTime >= DARK_END_CHARGE_DURATION) launchDarkEnd();
@@ -5615,6 +5811,7 @@
           var x = projectile.x + (projectile.targetX - projectile.x) * progress;
           var z = projectile.z + (projectile.targetZ - projectile.z) * progress;
           var y = projectile.startY * (1 - progress) + 0.32 * progress;
+          updateDarkEndCapturedEnemies(projectile.capturedEnemies, x, y, z, dt);
           if (projectile.mesh) {
             projectile.mesh.position.set(x, y, z);
             projectile.mesh.rotation.y += dt * projectile.mesh.userData.rotationSpeed;
@@ -5644,18 +5841,33 @@
                 if (child.material) child.material.dispose();
               });
             }
-            spawnEffect(projectile.targetX, 0.2, projectile.targetZ, 0x000000, 18, 0.78);
-            spawnEffect(projectile.targetX, 0.32, projectile.targetZ, 0x000000, 12, 0.54);
-            damageEnemiesInRadius(projectile.targetX, projectile.targetZ, 10, 180, 22, 10);
-            state.screenShake = Math.min(0.9, state.screenShake + 0.5);
+            for (var capturedIndex = projectile.capturedEnemies.length - 1; capturedIndex >= 0; capturedIndex--) {
+              var capturedEnemy = projectile.capturedEnemies[capturedIndex];
+              if (!capturedEnemy.darkEndCapture) {
+                projectile.capturedEnemies.splice(capturedIndex, 1);
+                continue;
+              }
+              if (!capturedEnemy.darkEndCapture.initialDamageDone) {
+                capturedEnemy.darkEndCapture.initialDamageDone = true;
+                SoundFX.hit();
+                if (!damageDarkEndEnemy(capturedEnemy, 30)) {
+                  projectile.capturedEnemies.splice(capturedIndex, 1);
+                }
+              }
+            }
+            releaseDarkEndCaptures(projectile.capturedEnemies);
+            spawnDarkEndExplosion(projectile.targetX, projectile.targetZ);
+            applyDarkEndExplosion(projectile);
             state.darkEndProjectiles.splice(i, 1);
           }
         }
       }
 
       function clearDarkEndProjectiles() {
+        releaseDarkEndCaptures(state.player.darkEndCapturedEnemies);
         for (var i = 0; i < state.darkEndProjectiles.length; i++) {
           var projectile = state.darkEndProjectiles[i];
+          releaseDarkEndCaptures(projectile.capturedEnemies);
           if (!projectile.mesh) continue;
           if (state3D.scene) state3D.scene.remove(projectile.mesh);
           projectile.mesh.traverse(function (child) {
@@ -6018,6 +6230,7 @@
             return true;
           }
           p.energy -= 40;
+          releaseDarkEndCaptures(p.darkEndCapturedEnemies);
           p.darkEndCharging = true;
           p.darkEndChargeTime = 0;
           p.darkEndChargeBlend = 0;
@@ -6079,6 +6292,7 @@
       function releaseLuffyHeldSkill(which) {
         var p = state.player;
         if (p.char === "nightwake" && which === 3 && p.darkEndCharging) {
+          releaseDarkEndCaptures(p.darkEndCapturedEnemies);
           p.darkEndReleaseStart = p.darkEndChargeBlend;
           p.darkEndReleaseTimer = 0.36;
           p.darkEndCharging = false;
@@ -6838,6 +7052,7 @@
 
       function resetMatchState(charKey) {
         var p = state.player;
+        releaseDarkEndCaptures(p.darkEndCapturedEnemies);
         p.char =
           charKey === "luffy" || charKey === "nightwake" ? charKey : "law";
         p.awakened = false;
@@ -6882,6 +7097,7 @@
         p.darkEndChargeBlend = 0;
         p.darkEndReleaseTimer = 0;
         p.darkEndReleaseStart = 0;
+        p.darkEndCapturedEnemies = [];
         p.roomActive = false;
         p.roomTimer = 0;
         p.roomExitTimer = 0;
@@ -8203,6 +8419,7 @@
 
         for (var eI = 0; eI < state.enemies.length; eI++) {
           var e = state.enemies[eI];
+          if (e.darkEndCapture) continue;
           if (e.gatlingLocked && p.gatlingTimer <= 0) {
             e.gatlingLocked = false;
             e.stunTimer = 0;
@@ -9104,7 +9321,8 @@
               );
               nr.darkEndOrb.userData.core.visible = coreFade > 0;
               nr.darkEndOrb.userData.core.scale.setScalar(0.92 + coreFade * 0.08);
-              nr.darkEndOrb.userData.core.material.uniforms.uOpacity.value = coreFade;
+              nr.darkEndOrb.userData.core.material.uniforms.uOpacity.value =
+                coreFade * (p.darkEndCapturedEnemies.length > 0 ? 0.56 : 1);
               nr.darkEndOrb.userData.core.material.uniforms.uTime.value = state.clockTime;
               nr.darkEndOrb.userData.wrapBands.forEach(function (band, bandIndex) {
                 var bandStart = bandIndex * DARK_END_BAND_START_INTERVAL;
@@ -9547,6 +9765,22 @@
         ctx.restore();
       }
 
+      function drawDarkEndCapturedEnemy(ctx, enemy, x, y, radius) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(enemy.darkEndCapture.rotationY);
+        ctx.fillStyle = enemy.hitFlash > 0
+          ? "#ffffff"
+          : enemy.isBoss ? "#c77dff" : "#ff6b6b";
+        ctx.strokeStyle = "#d8d0df";
+        ctx.lineWidth = Math.max(1, radius * 0.12);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, radius, radius * 0.72, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
       function render2DFallback() {
         if (!dom.canvas) return;
         var ctx2d = dom.canvas.getContext("2d");
@@ -9726,6 +9960,30 @@
           var prog = Math.min(1, fx.age / Math.max(0.01, fx.duration));
           var ex = cx + (fx.x - p.x) * scale;
           var ey = cy + (fx.z - p.z) * scale;
+          if (fx.isDarkEndExplosion) {
+            ctx2d.save();
+            ctx2d.globalAlpha = 1 - prog;
+            ctx2d.fillStyle = "#000000";
+            var blastRadius = Math.max(4, scale * (2 + prog * 16));
+            ctx2d.beginPath();
+            ctx2d.arc(ex, ey, blastRadius * 0.62, 0, Math.PI * 2);
+            ctx2d.fill();
+            for (var blastPuffIndex = 0; blastPuffIndex < 16; blastPuffIndex++) {
+              var blastAngle = blastPuffIndex * 2.399 + state.clockTime * 1.6;
+              var blastPuffRadius = blastRadius * (0.32 + (blastPuffIndex % 4) * 0.09);
+              ctx2d.beginPath();
+              ctx2d.arc(
+                ex + Math.cos(blastAngle) * blastPuffRadius,
+                ey + Math.sin(blastAngle) * blastPuffRadius,
+                Math.max(2, blastRadius * (0.18 + (blastPuffIndex % 3) * 0.035)),
+                0,
+                Math.PI * 2
+              );
+              ctx2d.fill();
+            }
+            ctx2d.restore();
+            continue;
+          }
           if (fx.isQuakeGroundCrack) {
             ctx2d.save();
             ctx2d.translate(ex, ey);
@@ -9893,7 +10151,8 @@
         for (var eI = 0; eI < state.enemies.length; eI++) {
           var en = state.enemies[eI];
           var enx = cx + (en.x - p.x) * scale;
-          var eny = cy + (en.z - p.z) * scale;
+          var eny = cy + (en.z - p.z) * scale -
+            (en.darkEndCapture ? en.darkEndCapture.currentY : 0) * scale;
           var enr = Math.max(6, en.radius * scale * 1.45);
 
           ctx2d.fillStyle = en.hitFlash > 0 ? "#ffffff" : en.isBoss ? "#9c36b5" : "#e03131";
@@ -10032,6 +10291,20 @@
             );
             ctx2d.fill();
           }
+          for (var chargeCapturedIndex = 0;
+            chargeCapturedIndex < p.darkEndCapturedEnemies.length;
+            chargeCapturedIndex++) {
+            var chargeCapturedEnemy = p.darkEndCapturedEnemies[chargeCapturedIndex];
+            if (!chargeCapturedEnemy.darkEndCapture) continue;
+            drawDarkEndCapturedEnemy(
+              ctx2d,
+              chargeCapturedEnemy,
+              cx + (chargeCapturedEnemy.x - p.x) * scale,
+              cy + (chargeCapturedEnemy.z - p.z) * scale -
+                chargeCapturedEnemy.darkEndCapture.currentY * scale,
+              Math.max(3, chargeCapturedEnemy.radius * scale * 0.8)
+            );
+          }
         }
 
         for (var darkEndProjectileIndex = 0; darkEndProjectileIndex < state.darkEndProjectiles.length; darkEndProjectileIndex++) {
@@ -10081,6 +10354,20 @@
               Math.PI * 2
             );
             ctx2d.fill();
+          }
+          for (var projectileCapturedIndex = 0;
+            projectileCapturedIndex < darkEndProjectile.capturedEnemies.length;
+            projectileCapturedIndex++) {
+            var projectileCapturedEnemy = darkEndProjectile.capturedEnemies[projectileCapturedIndex];
+            if (!projectileCapturedEnemy.darkEndCapture) continue;
+            drawDarkEndCapturedEnemy(
+              ctx2d,
+              projectileCapturedEnemy,
+              cx + (projectileCapturedEnemy.x - p.x) * scale,
+              cy + (projectileCapturedEnemy.z - p.z) * scale -
+                projectileCapturedEnemy.darkEndCapture.currentY * scale,
+              Math.max(3, projectileCapturedEnemy.radius * scale * 0.8)
+            );
           }
         }
 
