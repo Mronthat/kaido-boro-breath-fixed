@@ -2718,6 +2718,46 @@
         };
       }
 
+      function createDarkEndSmokeMaterial() {
+        return new THREE.ShaderMaterial({
+          uniforms: { uTime: { value: 0 } },
+          vertexShader: [
+            "varying vec3 vSmokePosition;",
+            "void main() {",
+            "  vSmokePosition = position;",
+            "  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);",
+            "}"
+          ].join("\n"),
+          fragmentShader: [
+            "uniform float uTime;",
+            "varying vec3 vSmokePosition;",
+            "float hash(vec3 p) {",
+            "  return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);",
+            "}",
+            "float noise(vec3 p) {",
+            "  vec3 i = floor(p);",
+            "  vec3 f = fract(p);",
+            "  f = f * f * (3.0 - 2.0 * f);",
+            "  float a = mix(hash(i), hash(i + vec3(1.0, 0.0, 0.0)), f.x);",
+            "  float b = mix(hash(i + vec3(0.0, 1.0, 0.0)), hash(i + vec3(1.0, 1.0, 0.0)), f.x);",
+            "  float c = mix(hash(i + vec3(0.0, 0.0, 1.0)), hash(i + vec3(1.0, 0.0, 1.0)), f.x);",
+            "  float d = mix(hash(i + vec3(0.0, 1.0, 1.0)), hash(i + vec3(1.0, 1.0, 1.0)), f.x);",
+            "  return mix(mix(a, b, f.y), mix(c, d, f.y), f.z);",
+            "}",
+            "void main() {",
+            "  vec3 drift = vec3(uTime * 0.16, uTime * 0.34, -uTime * 0.12);",
+            "  float cloud = noise(vSmokePosition * 3.2 + drift) * 0.68;",
+            "  cloud += noise(vSmokePosition * 6.4 - drift * 1.7) * 0.32;",
+            "  float density = smoothstep(0.36, 0.61, cloud);",
+            "  gl_FragColor = vec4(vec3(0.0), density);",
+            "}"
+          ].join("\n"),
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide
+        });
+      }
+
       function buildNightwakeRig() {
         var root = new THREE.Group();
         var skinMat = new THREE.MeshStandardMaterial({ color: 0xc98e6b, roughness: 0.58 });
@@ -2877,19 +2917,10 @@
         darkEndOrb.position.set(0.08, 11.1, 0.18);
         darkEndOrb.visible = false;
         var darkEndCore = new THREE.Mesh(
-          new THREE.SphereGeometry(2.2, 18, 14),
-          new THREE.MeshBasicMaterial({ color: 0x000000 })
+          new THREE.SphereGeometry(2.6, 32, 24),
+          createDarkEndSmokeMaterial()
         );
-        var darkEndShell = new THREE.Mesh(
-          new THREE.SphereGeometry(2.6, 16, 12),
-          new THREE.MeshBasicMaterial({
-            color: 0x000000,
-            transparent: true,
-            opacity: 1,
-            depthWrite: false
-          })
-        );
-        darkEndOrb.add(darkEndShell, darkEndCore);
+        darkEndOrb.add(darkEndCore);
         var darkEndSmokeGeometry = new THREE.SphereGeometry(0.58, 9, 7);
         var darkEndSmokeOuterMat = new THREE.MeshBasicMaterial({
           color: 0x000000,
@@ -2916,7 +2947,6 @@
           darkEndSmokePuffs.push(darkEndPuff);
         }
         darkEndOrb.userData.core = darkEndCore;
-        darkEndOrb.userData.shell = darkEndShell;
         darkEndOrb.userData.smokePuffs = darkEndSmokePuffs;
         root.add(darkEndOrb);
         var darkEndChargeSmoke = new THREE.Group();
@@ -5347,19 +5377,10 @@
         if (state.threeReady && state3D.scene) {
           projectileMesh = new THREE.Group();
           var darkEndBall = new THREE.Mesh(
-            new THREE.SphereGeometry(4.1, 18, 14),
-            new THREE.MeshBasicMaterial({ color: 0x000000 })
+            new THREE.SphereGeometry(4.65, 32, 24),
+            createDarkEndSmokeMaterial()
           );
-          var darkEndShell = new THREE.Mesh(
-            new THREE.SphereGeometry(4.65, 16, 12),
-            new THREE.MeshBasicMaterial({
-              color: 0x000000,
-              transparent: true,
-              opacity: 1,
-              depthWrite: false
-            })
-          );
-          projectileMesh.add(darkEndShell, darkEndBall);
+          projectileMesh.add(darkEndBall);
           for (var puffIndex = 0; puffIndex < 20; puffIndex++) {
             var puff = new THREE.Group();
             var puffGeometry = new THREE.SphereGeometry(0.58, 9, 7);
@@ -5388,6 +5409,7 @@
             projectileMesh.add(puff);
           }
           projectileMesh.position.set(p.x, 5.2, p.z);
+          projectileMesh.userData.smokeMaterial = darkEndBall.material;
           state3D.scene.add(projectileMesh);
         }
         state.darkEndProjectiles.push({
@@ -5431,7 +5453,8 @@
             projectile.mesh.position.set(x, y, z);
             projectile.mesh.rotation.y += dt * 4.5;
             projectile.mesh.scale.setScalar(0.9 + Math.sin(progress * Math.PI) * 0.2);
-            for (var puffIndex = 2; puffIndex < projectile.mesh.children.length; puffIndex++) {
+            projectile.mesh.userData.smokeMaterial.uniforms.uTime.value = state.clockTime;
+            for (var puffIndex = 1; puffIndex < projectile.mesh.children.length; puffIndex++) {
               var puff = projectile.mesh.children[puffIndex];
               if (puff.userData.phase === undefined) continue;
               var angle = state.clockTime * 2.8 + puff.userData.phase;
@@ -8899,6 +8922,7 @@
               nr.darkEndOrb.position.y = 11.1 + Math.sin(state.clockTime * 3.2) * 0.12;
               nr.darkEndOrb.scale.setScalar((0.18 + darkEndProgress * 2.12) * darkEndPulse);
               nr.darkEndOrb.rotation.y = p.darkEndChargeTime * (0.45 + darkEndProgress * 2.2);
+              nr.darkEndOrb.userData.core.material.uniforms.uTime.value = state.clockTime;
               nr.darkEndOrb.userData.smokePuffs.forEach(function (puff, puffIndex) {
                 var puffAngle =
                   p.darkEndChargeTime * (0.6 + darkEndProgress * 2.1 + puffIndex * 0.015) +
@@ -9245,6 +9269,26 @@
             "<strong>3D Ready:</strong> " + (using3D ? "YES" : "NO") +
             " &bull; <strong>DPR:</strong> " + (window.devicePixelRatio || 1).toFixed(1) +
             "<br/><strong>Status:</strong> " + errText;
+        }
+      }
+
+      function drawDarkEndSmokeBall(ctx, x, y, radius, rotation) {
+        var puffCount = 38;
+        ctx.fillStyle = "#000000";
+        for (var puffIndex = 0; puffIndex < puffCount; puffIndex++) {
+          var radial = Math.sqrt((puffIndex + 0.5) / puffCount) * 0.84;
+          var angle = puffIndex * 2.399 + rotation * (0.45 + radial);
+          var centerRadius = radius * radial;
+          var puffRadius = radius * (0.14 + (puffIndex % 5) * 0.028) * (1 - radial * 0.18);
+          ctx.beginPath();
+          ctx.arc(
+            x + Math.cos(angle) * centerRadius,
+            y + Math.sin(angle) * centerRadius,
+            Math.max(1, puffRadius),
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
         }
       }
 
@@ -9695,10 +9739,13 @@
             );
             ctx2d.fill();
           }
-          ctx2d.fillStyle = "#000000";
-          ctx2d.beginPath();
-          ctx2d.arc(darkEndChargeX, darkEndChargeY, darkEndChargeRadius, 0, Math.PI * 2);
-          ctx2d.fill();
+          drawDarkEndSmokeBall(
+            ctx2d,
+            darkEndChargeX,
+            darkEndChargeY,
+            darkEndChargeRadius,
+            p.darkEndChargeTime * (0.25 + darkEndChargeProgress * 2.4)
+          );
           for (var darkEndPuffIndex = 0; darkEndPuffIndex < 18; darkEndPuffIndex++) {
             var darkEndPuffAngle =
               p.darkEndChargeTime * (0.25 + darkEndChargeProgress * 2.4) +
@@ -9731,16 +9778,13 @@
             (darkEndProjectile.startY * (1 - darkEndProjectileEase) +
               Math.sin(darkEndProjectileProgress * Math.PI) * 2.4) * scale;
           var darkEndProjectileRadius = Math.max(4, scale * 4.1);
-          ctx2d.fillStyle = "#000000";
-          ctx2d.beginPath();
-          ctx2d.arc(
+          drawDarkEndSmokeBall(
+            ctx2d,
             darkEndProjectileScreenX,
             darkEndProjectileScreenY,
             darkEndProjectileRadius,
-            0,
-            Math.PI * 2
+            state.clockTime * 2.8
           );
-          ctx2d.fill();
           for (var darkEndSmokeIndex = 0; darkEndSmokeIndex < 10; darkEndSmokeIndex++) {
             var darkEndSmokeAngle = state.clockTime * 2.8 + darkEndSmokeIndex * 2.399;
             var darkEndSmokeRadius = darkEndProjectileRadius * 1.12;
