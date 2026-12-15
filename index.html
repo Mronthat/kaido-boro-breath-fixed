@@ -7012,8 +7012,8 @@
           p.dashTimer = 0;
           state.input.holdCharge = false;
           p.boroBurnDamageAccum += dt;
-          while (p.boroBurnDamageAccum >= 0.5) {
-            p.boroBurnDamageAccum -= 0.5;
+          while (p.boroBurnDamageAccum >= 1.0) {
+            p.boroBurnDamageAccum -= 1.0;
             p.hp = Math.max(0, p.hp - BORO_HIT_DAMAGE);
             SoundFX.hit();
             state.screenShake = Math.min(0.9, state.screenShake + 0.22);
