@@ -2885,22 +2885,32 @@
           new THREE.MeshBasicMaterial({
             color: 0x000000,
             transparent: true,
-            opacity: 0.9,
+            opacity: 1,
             depthWrite: false
           })
         );
         darkEndOrb.add(darkEndShell, darkEndCore);
+        var darkEndSmokeGeometry = new THREE.SphereGeometry(0.58, 9, 7);
+        var darkEndSmokeOuterMat = new THREE.MeshBasicMaterial({
+          color: 0x000000,
+          transparent: true,
+          opacity: 1,
+          depthWrite: false
+        });
+        var darkEndSmokeCoreMat = new THREE.MeshBasicMaterial({
+          color: 0x000000,
+          transparent: true,
+          opacity: 1,
+          depthWrite: false
+        });
         var darkEndSmokePuffs = [];
         for (var darkEndPuffIndex = 0; darkEndPuffIndex < 20; darkEndPuffIndex++) {
-          var darkEndPuff = new THREE.Mesh(
-            new THREE.SphereGeometry(0.68 + (darkEndPuffIndex % 4) * 0.16, 7, 5),
-            new THREE.MeshBasicMaterial({
-              color: 0x000000,
-              transparent: true,
-              opacity: 0.94,
-              depthWrite: false
-            })
-          );
+          var darkEndPuff = new THREE.Group();
+          var darkEndPuffOuter = new THREE.Mesh(darkEndSmokeGeometry, darkEndSmokeOuterMat);
+          darkEndPuffOuter.scale.set(1.4, 1.02, 1.4);
+          var darkEndPuffCore = new THREE.Mesh(darkEndSmokeGeometry, darkEndSmokeCoreMat);
+          darkEndPuffCore.scale.set(1.02, 0.78, 1.02);
+          darkEndPuff.add(darkEndPuffOuter, darkEndPuffCore);
           darkEndPuff.userData.phase = darkEndPuffIndex * 2.399;
           darkEndOrb.add(darkEndPuff);
           darkEndSmokePuffs.push(darkEndPuff);
@@ -2912,17 +2922,33 @@
         var darkEndChargeSmoke = new THREE.Group();
         darkEndChargeSmoke.visible = false;
         var darkEndChargeSmokePuffs = [];
+        var darkEndChargeSmokeGeometry = new THREE.SphereGeometry(0.58, 9, 7);
         for (var chargeSmokeIndex = 0; chargeSmokeIndex < 32; chargeSmokeIndex++) {
-          var chargeSmokePuff = new THREE.Mesh(
-            new THREE.SphereGeometry(0.3 + (chargeSmokeIndex % 4) * 0.08, 7, 5),
+          var chargeSmokePuff = new THREE.Group();
+          var chargeSmokeOuter = new THREE.Mesh(
+            darkEndChargeSmokeGeometry,
             new THREE.MeshBasicMaterial({
               color: 0x000000,
               transparent: true,
-              opacity: 0.84,
+              opacity: 1,
               depthWrite: false
             })
           );
+          chargeSmokeOuter.scale.set(1.4, 1.02, 1.4);
+          var chargeSmokeCore = new THREE.Mesh(
+            darkEndChargeSmokeGeometry,
+            new THREE.MeshBasicMaterial({
+              color: 0x000000,
+              transparent: true,
+              opacity: 1,
+              depthWrite: false
+            })
+          );
+          chargeSmokeCore.scale.set(1.02, 0.78, 1.02);
+          chargeSmokePuff.add(chargeSmokeOuter, chargeSmokeCore);
           chargeSmokePuff.userData.phase = chargeSmokeIndex / 32;
+          chargeSmokePuff.userData.outerMaterial = chargeSmokeOuter.material;
+          chargeSmokePuff.userData.coreMaterial = chargeSmokeCore.material;
           darkEndChargeSmoke.add(chargeSmokePuff);
           darkEndChargeSmokePuffs.push(chargeSmokePuff);
         }
@@ -2934,9 +2960,9 @@
           var smokePuff = new THREE.Mesh(
             new THREE.SphereGeometry(0.2, 6, 5),
             new THREE.MeshBasicMaterial({
-              color: 0x09090d,
+              color: 0x000000,
               transparent: true,
-              opacity: 0.42,
+              opacity: 1,
               depthWrite: false
             })
           );
@@ -2946,9 +2972,9 @@
         darkFireGroup.position.y = rightHand.position.y;
         darkFireGroup.renderOrder = 2;
         var darkFireMat = new THREE.MeshBasicMaterial({
-          color: 0x010102,
+          color: 0x000000,
           transparent: true,
-          opacity: 0.96,
+          opacity: 1,
           depthWrite: false
         });
         for (var darkFlameIndex = 0; darkFlameIndex < 12; darkFlameIndex++) {
@@ -5329,21 +5355,35 @@
             new THREE.MeshBasicMaterial({
               color: 0x000000,
               transparent: true,
-              opacity: 0.68,
+              opacity: 1,
               depthWrite: false
             })
           );
           projectileMesh.add(darkEndShell, darkEndBall);
           for (var puffIndex = 0; puffIndex < 20; puffIndex++) {
-            var puff = new THREE.Mesh(
-              new THREE.SphereGeometry(1.05 + (puffIndex % 4) * 0.2, 7, 5),
+            var puff = new THREE.Group();
+            var puffGeometry = new THREE.SphereGeometry(0.58, 9, 7);
+            var puffOuter = new THREE.Mesh(
+              puffGeometry,
               new THREE.MeshBasicMaterial({
                 color: 0x000000,
                 transparent: true,
-                opacity: 0.94,
+                opacity: 1,
                 depthWrite: false
               })
             );
+            puffOuter.scale.set(1.4, 1.02, 1.4);
+            var puffCore = new THREE.Mesh(
+              puffGeometry,
+              new THREE.MeshBasicMaterial({
+                color: 0x000000,
+                transparent: true,
+                opacity: 1,
+                depthWrite: false
+              })
+            );
+            puffCore.scale.set(1.02, 0.78, 1.02);
+            puff.add(puffOuter, puffCore);
             puff.userData.phase = puffIndex * 2.399;
             projectileMesh.add(puff);
           }
@@ -5393,8 +5433,15 @@
             projectile.mesh.scale.setScalar(0.9 + Math.sin(progress * Math.PI) * 0.2);
             for (var puffIndex = 2; puffIndex < projectile.mesh.children.length; puffIndex++) {
               var puff = projectile.mesh.children[puffIndex];
+              if (puff.userData.phase === undefined) continue;
               var angle = state.clockTime * 2.8 + puff.userData.phase;
-              puff.position.set(Math.cos(angle) * 4.8, Math.sin(angle * 1.3) * 1.45, Math.sin(angle) * 4.8);
+              var polarAngle = 0.48 + (puffIndex % 5) * 0.3;
+              puff.position.set(
+                Math.cos(angle) * Math.sin(polarAngle) * 5,
+                Math.cos(polarAngle) * 5 + Math.sin(angle * 1.3) * 0.2,
+                Math.sin(angle) * Math.sin(polarAngle) * 5
+              );
+              puff.scale.setScalar(0.9 + Math.sin(state.clockTime * 4 + puff.userData.phase) * 0.16);
             }
           }
           if (progress >= 1) {
@@ -8842,16 +8889,20 @@
             var blackHoleGlitch = blackHoleActive
               ? Math.pow(Math.max(0, (Math.sin(state.clockTime * 47) - 0.8) / 0.2), 5)
               : 0;
-            nr.rightHand.material.color.setHex(darkModeActive ? 0x030305 : 0xc98e6b);
+            nr.rightHand.material.color.setHex(
+              p.darkEndCharging ? 0x000000 : darkModeActive ? 0x030305 : 0xc98e6b
+            );
             nr.darkEndOrb.visible = p.darkEndCharging;
             if (p.darkEndCharging) {
               var darkEndProgress = Math.min(1, p.darkEndChargeTime / 4);
               var darkEndPulse = 1 + Math.sin(state.clockTime * 10) * 0.06;
               nr.darkEndOrb.position.y = 11.1 + Math.sin(state.clockTime * 3.2) * 0.12;
               nr.darkEndOrb.scale.setScalar((0.18 + darkEndProgress * 2.12) * darkEndPulse);
-              nr.darkEndOrb.rotation.y = state.clockTime * 1.8;
+              nr.darkEndOrb.rotation.y = p.darkEndChargeTime * (0.45 + darkEndProgress * 2.2);
               nr.darkEndOrb.userData.smokePuffs.forEach(function (puff, puffIndex) {
-                var puffAngle = state.clockTime * (2.1 + puffIndex * 0.08) + puff.userData.phase;
+                var puffAngle =
+                  p.darkEndChargeTime * (0.6 + darkEndProgress * 2.1 + puffIndex * 0.015) +
+                  puff.userData.phase;
                 var polarAngle = 0.48 + (puffIndex % 5) * 0.3;
                 var puffRadius = 2.58 + Math.sin(state.clockTime * 3 + puff.userData.phase) * 0.26;
                 puff.position.set(
@@ -8859,6 +8910,7 @@
                   Math.cos(polarAngle) * puffRadius + Math.sin(state.clockTime * 3.4 + puff.userData.phase) * 0.12,
                   Math.sin(puffAngle) * Math.sin(polarAngle) * puffRadius
                 );
+                puff.scale.setScalar(0.84 + Math.sin(state.clockTime * 5 + puff.userData.phase) * 0.18);
               });
             }
             nr.darkEndChargeSmoke.visible = p.darkEndCharging;
@@ -8873,7 +8925,8 @@
                   0.28 + Math.sin(smokeAngle) * smokeSpread
                 );
                 puff.scale.setScalar(0.65 + Math.sin(smokeAngle * 1.7) * 0.22);
-                puff.material.opacity = 0.62 + (1 - smokeFlow) * 0.28;
+                puff.userData.outerMaterial.opacity = 1;
+                puff.userData.coreMaterial.opacity = 1;
               });
             }
             nr.darkSmoke.visible = darkModeActive;
@@ -9629,7 +9682,7 @@
             var chargeSmokeFlow = (state.clockTime * 0.72 + chargeSmokeIndex / 22) % 1;
             var chargeSmokeAngle = state.clockTime * 4.2 + chargeSmokeIndex * 2.399;
             var chargeSmokeSpread = scale * (0.08 + Math.sin(chargeSmokeFlow * Math.PI) * 0.42);
-            ctx2d.fillStyle = "rgba(0, 0, 0, 0.92)";
+            ctx2d.fillStyle = "#000000";
             ctx2d.beginPath();
             ctx2d.arc(
               darkEndHandX + (darkEndChargeX - darkEndHandX) * chargeSmokeFlow +
@@ -9642,14 +9695,16 @@
             );
             ctx2d.fill();
           }
-          ctx2d.fillStyle = "rgba(0, 0, 0, 0.96)";
+          ctx2d.fillStyle = "#000000";
           ctx2d.beginPath();
           ctx2d.arc(darkEndChargeX, darkEndChargeY, darkEndChargeRadius, 0, Math.PI * 2);
           ctx2d.fill();
           for (var darkEndPuffIndex = 0; darkEndPuffIndex < 18; darkEndPuffIndex++) {
-            var darkEndPuffAngle = state.clockTime * 2.2 + darkEndPuffIndex * 2.399;
+            var darkEndPuffAngle =
+              p.darkEndChargeTime * (0.25 + darkEndChargeProgress * 2.4) +
+              darkEndPuffIndex * 2.399;
             var darkEndPuffRadius = darkEndChargeRadius * (0.92 + (darkEndPuffIndex % 4) * 0.1);
-            ctx2d.fillStyle = "rgba(0, 0, 0, 0.96)";
+            ctx2d.fillStyle = "#000000";
             ctx2d.beginPath();
             ctx2d.arc(
               darkEndChargeX + Math.cos(darkEndPuffAngle) * darkEndPuffRadius,
@@ -9676,7 +9731,7 @@
             (darkEndProjectile.startY * (1 - darkEndProjectileEase) +
               Math.sin(darkEndProjectileProgress * Math.PI) * 2.4) * scale;
           var darkEndProjectileRadius = Math.max(4, scale * 4.1);
-          ctx2d.fillStyle = "rgba(0, 0, 0, 0.98)";
+          ctx2d.fillStyle = "#000000";
           ctx2d.beginPath();
           ctx2d.arc(
             darkEndProjectileScreenX,
@@ -9689,7 +9744,7 @@
           for (var darkEndSmokeIndex = 0; darkEndSmokeIndex < 10; darkEndSmokeIndex++) {
             var darkEndSmokeAngle = state.clockTime * 2.8 + darkEndSmokeIndex * 2.399;
             var darkEndSmokeRadius = darkEndProjectileRadius * 1.12;
-            ctx2d.fillStyle = "rgba(0, 0, 0, 0.96)";
+            ctx2d.fillStyle = "#000000";
             ctx2d.beginPath();
             ctx2d.arc(
               darkEndProjectileScreenX + Math.cos(darkEndSmokeAngle) * darkEndSmokeRadius,
