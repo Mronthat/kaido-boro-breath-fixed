@@ -1335,7 +1335,7 @@
       var BORO_BEAM_LENGTH = ARENA_RADIUS * 2.4;
       var BORO_BEAM_NEAR_RADIUS = 1.9;
       var BORO_BEAM_FAR_RADIUS = 5.6;
-      var BORO_TRACK_TURN_RATE = 0.85;
+      var BORO_TRACK_TURN_RATE = 0.22;
       var BORO_MOUTH_OFFSET = 1.35;
       var BORO_HIT_DAMAGE = 150;
       var MAX_WAVES = 5;
@@ -7925,6 +7925,24 @@
                 })
               );
               chargeGroup.add(chargeFlame, chargeGold, chargeCore);
+              var chargeSparks = [];
+              for (var chargeSparkIndex = 0; chargeSparkIndex < 14; chargeSparkIndex++) {
+                var chargeSpark = new THREE.Mesh(
+                  new THREE.SphereGeometry(0.11, 6, 5),
+                  new THREE.MeshBasicMaterial({
+                    color: chargeSparkIndex % 3 === 0 ? 0xfff2a0 : 0xff8a18,
+                    transparent: true,
+                    opacity: 0.92,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                  })
+                );
+                chargeSpark.userData.phase = chargeSparkIndex * 2.399;
+                chargeSpark.userData.radius = 0.62 + (chargeSparkIndex % 4) * 0.28;
+                chargeGroup.add(chargeSpark);
+                chargeSparks.push(chargeSpark);
+              }
+              chargeGroup.userData.sparks = chargeSparks;
               chargeGroup.children.forEach(function (m, i) { m.renderOrder = 25 + i; });
               state3D.scene.add(chargeGroup);
               e.boroChargeMesh = chargeGroup;
@@ -7992,6 +8010,19 @@
               e.z + chargeDirZ * BORO_MOUTH_OFFSET
             );
             e.boroChargeMesh.scale.setScalar((0.65 + chargeProgress * 0.75) * chargePulse);
+            var chargeSparks = e.boroChargeMesh.userData.sparks || [];
+            for (var chargeSparkIndex = 0; chargeSparkIndex < chargeSparks.length; chargeSparkIndex++) {
+              var chargeSpark = chargeSparks[chargeSparkIndex];
+              var sparkAngle = state.clockTime * (4.4 + (chargeSparkIndex % 4) * 0.55) + chargeSpark.userData.phase;
+              var sparkRadius = chargeSpark.userData.radius * (1 - chargeProgress * 0.58);
+              chargeSpark.position.set(
+                Math.cos(sparkAngle) * sparkRadius,
+                Math.sin(sparkAngle * 1.4 + chargeSpark.userData.phase) * sparkRadius * 0.58,
+                Math.sin(sparkAngle) * sparkRadius
+              );
+              var sparkPulse = 0.42 + (0.5 + Math.sin(state.clockTime * 15 + chargeSpark.userData.phase) * 0.5) * 0.72;
+              chargeSpark.scale.setScalar(sparkPulse);
+            }
             e.boroChargeMesh.visible = true;
           }
           if (e.boroChargeTimer <= 0 && e.boroChargeMesh) {
@@ -9236,6 +9267,24 @@
             -Math.PI / 2 + chargeProgress * Math.PI * 2
           );
           ctx2d.stroke();
+          for (var chargeSparkIndex = 0; chargeSparkIndex < 12; chargeSparkIndex++) {
+            var sparkAngle = state.clockTime * (4.2 + (chargeSparkIndex % 4) * 0.4) + chargeSparkIndex * 2.399;
+            var sparkRadius =
+              chargeRadius * (1.2 + (chargeSparkIndex % 3) * 0.2) * (1 - chargeProgress * 0.42);
+            var sparkX = chargeX + Math.cos(sparkAngle) * sparkRadius;
+            var sparkY = chargeY + Math.sin(sparkAngle) * sparkRadius;
+            ctx2d.globalAlpha = 0.58 + Math.sin(state.clockTime * 14 + chargeSparkIndex) * 0.3;
+            ctx2d.strokeStyle = chargeSparkIndex % 3 === 0 ? "#fff2a0" : "#ff8a18";
+            ctx2d.lineWidth = Math.max(1.2, scale * 0.14);
+            ctx2d.beginPath();
+            ctx2d.moveTo(sparkX, sparkY);
+            ctx2d.lineTo(
+              sparkX - Math.cos(sparkAngle) * Math.max(2, scale * 0.38),
+              sparkY - Math.sin(sparkAngle) * Math.max(2, scale * 0.38)
+            );
+            ctx2d.stroke();
+          }
+          ctx2d.globalAlpha = 1;
         }
 
         for (var bhI = 0; bhI < state.blackHoleDeaths.length; bhI++) {
